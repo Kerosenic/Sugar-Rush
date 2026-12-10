@@ -1,0 +1,32 @@
+name: Docker smoke test
+
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Candy with Docker
+        env:
+          CANDY_INSECURE_COOKIE: '1'
+        run: |
+          password=$(openssl rand -hex 16)
+          echo "::add-mask::$password"
+          printf '%s\n' "$password" "$password" | bash scripts/setup.sh
+          curl --fail --silent --show-error http://127.0.0.1:3000/api/health | jq -e '.ok == true'
+          curl --fail --silent --show-error http://127.0.0.1:3000/ | grep -qi '<!doctype html>'
+          jq -n --arg password "$password" '{password: $password}' |
+            curl --fail --silent --show-error --cookie-jar "$RUNNER_TEMP/candy.cookies" \
+              -H 'Origin: http://127.0.0.1:3000' -H 'Content-Type: application/json' \
+              --data-binary @- http://127.0.0.1:3000/api/auth/login
+          curl --fail --silent --show-error --cookie "$RUNNER_TEMP/candy.cookies" \
+            http://127.0.0.1:3000/api/tasks | jq -e '.tasks == []'
+      - name: Show container diagnostics
+        if: failure()
+        run: docker compose logs --no-color

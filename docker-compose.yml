@@ -1,0 +1,16 @@
+services:
+  candy:
+    build: .
+    image: candy:latest
+    container_name: candy
+    restart: unless-stopped
+    ports:
+      # Bound to the loopback by default; external access goes through a reverse proxy or tailscale serve (change ${BIND:-127.0.0.1} to expose directly)
+      - '${BIND:-127.0.0.1}:${PORT:-3000}:3000'
+    environment:
+      # No login: keep the port bound to the loopback, or put an authenticating proxy in front
+      TZ_APP: ${TZ_APP:-Asia/Shanghai}
+    volumes:
+      - candy-data:/data
+volumes:
+  candy-data:
