@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PixelIcon from '#lib/PixelIcon.svelte';
 	// Create / edit / delete a focus tier (delete is a soft delete on the server; tracked time is kept)
 	import { errorText } from '#lib/api.ts';
 	import { SWATCHES } from '#lib/colors.ts';
@@ -58,7 +59,7 @@
 				{#each SWATCHES as s (s)}<button type="button" class="swatch" style:background={s} aria-label={'Color ' + s} aria-pressed={color.toLowerCase() === s.toLowerCase()} onclick={() => (color = s)}></button>{/each}
 				<label class="swatch custom" title="Custom color" style:background={SWATCHES.some((s) => s.toLowerCase() === color.toLowerCase()) ? undefined : color}>
 					<input type="color" aria-label="Custom color" bind:value={color}/>
-					<svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+					<PixelIcon name="plus" size={16} />
 				</label>
 			</div>
 		</div>
@@ -79,10 +80,10 @@
 	.form { display: grid; gap: 16px; }
 	p { margin: 0; font-size: 13px; }
 	label, .group { display: grid; gap: 6px; font-size: 13px; color: var(--muted); min-width: 0; }
-	input:not([type=color]) { width: 100%; min-width: 0; min-height: 44px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--soft); padding: 0 12px; font: inherit; font-size: 16px; color: var(--ink); outline: none; }
-	input:focus-visible { border-color: var(--ink); background: var(--card); }
+	input:not([type=color]) { width: 100%; min-width: 0; min-height: 44px; --px: 1px; --frame: var(--line); border: var(--px) solid transparent; --fill: var(--soft); background: var(--pxr); padding: 0 12px; font: inherit; font-size: 16px; color: var(--ink); outline: none; }
+	input:focus-visible { --frame: var(--ink); --fill: var(--card); }
 	.swatches { display: flex; flex-wrap: wrap; gap: 8px; }
-	.swatch { width: 34px; height: 34px; border-radius: 50%; box-shadow: inset 0 0 0 1px #0000001f; position: relative; display: grid; place-items: center; cursor: pointer; }
+	.swatch { width: 34px; height: 34px; box-shadow: inset 0 0 0 1px #0000001f; position: relative; display: grid; place-items: center; cursor: pointer; }
 	.swatch[aria-pressed=true] { outline: 2px solid var(--ink); outline-offset: 2px; }
 	.custom { background: conic-gradient(#E86A58, #F5B74F, #82AC89, #4A90E2, #A38AC4, #E86A58); color: #fff; }
 	.custom input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }

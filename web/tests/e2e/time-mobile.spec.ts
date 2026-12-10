@@ -1,5 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
 
+// Logs and Done are hidden by default; these tests navigate through them
+test.beforeEach(async ({ page }) => {
+	await page.addInitScript(() => { if (localStorage.getItem('candy-nav-hidden') === null) localStorage.setItem('candy-nav-hidden', '[]'); });
+});
+
 async function login(page:Page) {
 	await page.goto('/');
 	await expect(page.getByTestId('quick-add')).toBeVisible();

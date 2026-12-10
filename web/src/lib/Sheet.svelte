@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PixelIcon from '#lib/PixelIcon.svelte';
 	// Generic sheet: a bottom drawer on phones (swipe down to close), a centered dialog on desktop.
 	// Backdrop tap / Esc / swipe down = soft close: with unsaved changes it just shakes and warns, no data loss; the x always closes outright.
 	import { onMount, type Snippet } from 'svelte';
@@ -85,7 +86,7 @@
 		<h2 class="h2" tabindex="-1" bind:this={heading}>{title}</h2>
 		{#if warn}<span class="warn" role="status">Unsaved changes</span>{/if}
 		<button class="icon-btn tap" aria-label="Close" title="Close" disabled={locked} onclick={() => dismiss(true)}>
-			<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>
+			<PixelIcon name="close" size={18} />
 		</button>
 	</header>
 	<div class="sheet-body">{@render children()}</div>
@@ -94,8 +95,8 @@
 <style>
 	dialog {
 		width: min(480px, calc(100% - 32px)); max-width: 100%; max-height: min(86dvh, 820px);
-		padding: 0; overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-lg);
-		color: var(--ink); background: var(--card); box-shadow: 0 18px 60px var(--shadow);
+		padding: 0; overflow: hidden; --frame: var(--line); --fill: var(--card); border: var(--px) solid transparent;
+		color: var(--ink); background: var(--pxr);
 		transform: translateY(var(--drag));
 	}
 	dialog.wide { width: min(560px, calc(100% - 32px)); }
@@ -104,7 +105,7 @@
 	header { flex: none; position: relative; display: flex; align-items: center; gap: 8px; padding: 12px 12px 12px 20px; border-bottom: 1px solid var(--line); }
 	h2 { flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; } h2:focus { outline: 0; }
 	.handle { display: none; }
-	.warn { flex: none; font-size: 12px; color: var(--pink-ink); background: var(--pink-soft); border-radius: 999px; padding: 4px 10px; animation: fade var(--dur) var(--ease) both; }
+	.warn { flex: none; font-size: 12px; color: var(--pink-ink); background: var(--pink-soft); --px: 2px; clip-path: var(--pxclip); padding: 4px 10px; animation: fade var(--dur) var(--ease) both; }
 	.sheet-body { overflow: auto; overscroll-behavior: contain; padding: 16px 20px 20px; }
 	.sheet-body :global(button:focus-visible), header button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 	/* Footer action area for children: sticks to the sheet's bottom edge so long forms need no scrolling to save */
@@ -126,10 +127,10 @@
 	@keyframes modal-nudge { 40% { transform: scale(1.015); } }
 
 	@media (max-width: 599px) {
-		dialog { margin: auto 0 0; width: 100%; max-height: calc(100dvh - 40px); border-width: 1px 0 0; border-radius: var(--r-lg) var(--r-lg) 0 0; }
+		dialog { margin: auto 0 0; width: 100%; max-height: calc(100dvh - 40px); }
 		dialog.wide { width: 100%; }
 		header { padding: 18px 10px 8px 16px; touch-action: none; cursor: grab; }
-		.handle { display: block; position: absolute; top: 7px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: var(--line); }
+		.handle { display: block; position: absolute; top: 7px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: 0; background: var(--line); }
 		.sheet-body { padding: 12px 16px max(18px, env(safe-area-inset-bottom)); }
 		.sheet-body :global(.sheet-foot) { bottom: calc(-1 * max(18px, env(safe-area-inset-bottom))); margin: 4px -16px calc(-1 * max(18px, env(safe-area-inset-bottom))); padding: 12px 16px max(18px, env(safe-area-inset-bottom)); }
 		@media (prefers-reduced-motion: no-preference) {

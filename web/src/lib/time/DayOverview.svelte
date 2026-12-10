@@ -1,11 +1,12 @@
 <script lang="ts">
+	import PixelIcon from '#lib/PixelIcon.svelte';
 	import { clock, duration, entryColor, shiftDay, skipped, type Category, type Slot } from './client.ts';
 
 	let { date, today, slots, categories, review, change }: {
 		date: string; today: string; slots: Slot[] | null; categories: Category[]; review: boolean; change: (date: string) => void;
 	} = $props();
-	const dayFormat = new Intl.DateTimeFormat('zh-CN', { month: 'long', day: 'numeric', timeZone: 'UTC' });
-	const weekdayFormat = new Intl.DateTimeFormat('zh-CN', { weekday: 'short', timeZone: 'UTC' });
+	const dayFormat = new Intl.DateTimeFormat('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' });
+	const weekdayFormat = new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: 'UTC' });
 	const covered = $derived(slots?.reduce((sum, s) => sum + (s.entry && !skipped(s.entry) ? s.end - s.start : 0), 0) ?? 0);
 	const passed = $derived(slots?.reduce((sum, s) => sum + (skipped(s.entry) ? s.end - s.start : 0), 0) ?? 0);
 </script>
@@ -40,7 +41,7 @@
 </section>
 
 {#snippet arrow(right: boolean)}
-	<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d={right ? 'm9 6 6 6-6 6' : 'm15 6-6 6 6 6'} /></svg>
+	<PixelIcon name={right ? 'chevron-right' : 'chevron-left'} size={18} />
 {/snippet}
 
 <style>
@@ -54,14 +55,14 @@
 	.calendar-day:focus-within { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: var(--r-sm); }
 	.calendar-controls { gap: 2px; }
 	.calendar-controls button { min-width: 44px; height: 44px; }
-	.shortcut { border-radius: 999px; font-size: 13px; }
+	.shortcut { font-size: 13px; }
 	.today { color: var(--pink-ink); background: var(--pink-soft); }
 	.overview-numbers { margin: 14px 0 12px; gap: 24px; }
 	.overview-numbers div { display: grid; gap: 2px; }
 	.overview-numbers div + div { padding-left: 24px; border-left: 1px solid var(--line); }
 	.overview-numbers strong { font-size: 22px; font-weight: 500; line-height: 1.25; font-variant-numeric: tabular-nums; }
 	.overview-numbers div + div strong { color: var(--muted); }
-	.daybar { display: flex; height: 14px; overflow: hidden; border-radius: 999px; background: var(--soft); box-shadow: inset 0 0 0 1px var(--line); }
+	.daybar { display: flex; height: 14px; overflow: hidden; border-radius: 0; background: var(--soft); box-shadow: inset 0 0 0 1px var(--line); }
 	.daybar i { flex-basis: 0; min-width: 0; transition: flex-grow .2s ease; }
 	.skip { background-image: repeating-linear-gradient(135deg,transparent 0 3px,var(--hatch) 3px 4px); }
 	.warning { background-image: repeating-linear-gradient(135deg,transparent 0 4px,var(--stripe) 4px 6px); }

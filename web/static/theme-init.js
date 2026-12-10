@@ -2,7 +2,8 @@
 (function () {
 	var m = null;
 	try { m = localStorage.getItem('candy-theme'); } catch (e) {}
-	var dark = m === 'dark' || (m !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+	// Light unless the user picked dark or "follow system"
+	var dark = m === 'dark' || (m === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
 	var root = document.documentElement;
 	root.dataset.theme = dark ? 'dark' : 'light';
 

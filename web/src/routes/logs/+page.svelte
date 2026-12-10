@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PixelIcon from '#lib/PixelIcon.svelte';
 	import { onMount, untrack } from 'svelte';
 	import { afterNavigate, goto, pushState, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
@@ -285,11 +286,11 @@
 		{:else}
 			<div class="actions">
 				<button class="btn pink sm" title="Log a stretch (shortcut N)" aria-keyshortcuts="N" disabled={!canCapture || !cursor} onclick={() => show('capture', cursor)}>
-					<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Log a stretch
+					<PixelIcon name="plus" />Log a stretch
 				</button>
 				<button class="btn ghost sm" title="Fill empty slots using the bedtime and wake times from settings" disabled={!canWrite || !cursor} onclick={() => mutate(() => time.sleep(journal.date), 'Sleep filled in')}>Fill in sleep</button>
 				<a class="icon-btn prefs" href="/settings" title="Time settings" aria-label="Time settings">
-					<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h7m5 0h4M4 17h3m5 0h8"/><circle cx="13.5" cy="7" r="2.5"/><circle cx="9.5" cy="17" r="2.5"/></svg>
+					<PixelIcon name="sliders" />
 				</a>
 			</div>
 		{/if}
@@ -407,18 +408,18 @@
 	.page-head { padding: 2px 2px 0; }
 	.actions > *, .feedback button { min-height: 44px; }
 	.actions { flex-wrap: wrap; } .prefs { margin-left: auto; }
-	.actions svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+	.actions :global(svg) { width: 19px; height: 19px; }
 	.gap-sheet { display: grid; gap: 12px; } .gap-sheet p { margin: 0; }
 	.gap-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 	.gap-actions button { max-width: 100%; height: auto; min-height: 44px; overflow-wrap: anywhere; }
 	.range { display: flex; }
 	.list-head { padding-bottom: 8px; } .list-head h2 { margin: 0; }
-	.tag-filter { margin-left: auto; min-width: 0; max-width: 45%; min-height: 36px; padding: 4px 8px; font: inherit; font-size: 14px; color: var(--ink); background: var(--soft); border: 1px solid var(--line); border-radius: var(--r-sm); }
+	.tag-filter { margin-left: auto; min-width: 0; max-width: 45%; min-height: 36px; padding: 4px 8px; font: inherit; font-size: 14px; color: var(--ink); --fill: var(--soft); background: var(--pxr); --px: 1px; --frame: var(--line); border: var(--px) solid transparent; }
 	.clear { flex: none; font-size: 20px; line-height: 1; }
 	.day-head { margin: 12px 2px 4px; font-size: 13px; font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
 	.more { margin-top: 10px; }
 	.slot { width: 100%; display: grid; grid-template-columns: 45px 5px minmax(0,1fr) auto; align-items: center; gap: 12px; padding: 9px 2px; min-height: 56px; text-align: left; border-top: 1px solid var(--line); }
-	.slot i { align-self: stretch; border-radius: 999px; }
+	.slot i { align-self: stretch; border-radius: 0; }
 	.slot time, .score, .totals { font-variant-numeric: tabular-nums; }
 	.slot time { font-size: 13px; } .event { min-width: 0; overflow-wrap: anywhere; font-size: 15px; }
 	.slot strong { font-weight: 550; } .slot small { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; }

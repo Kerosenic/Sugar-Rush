@@ -57,7 +57,7 @@
 	h2 { margin:0; }
 	.fields { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; }
 	.field { min-width:0; }
-	.fields input,.fields select { min-height:44px; height:44px; width:100%; padding:0 12px; margin:0; font:inherit; font-size:16px; color:var(--ink); background:var(--soft); border:1px solid var(--line); border-radius:var(--r-sm); }
+	.fields input,.fields select { min-height:44px; height:44px; width:100%; padding:0 12px; margin:0; font:inherit; font-size:16px; color:var(--ink); --fill: var(--soft); background: var(--pxr); --px: 1px; --frame: var(--line); border: var(--px) solid transparent; }
 	.fields select:focus-visible { outline:2px solid var(--ink); outline-offset:2px; }
 	.prefs .btn { min-height:44px; }
 	@media(max-width:480px) {

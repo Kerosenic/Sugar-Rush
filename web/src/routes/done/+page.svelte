@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PixelIcon from '#lib/PixelIcon.svelte';
 	import { openTask } from '#lib/task-sheet.ts';
 	// Done: every completed task grouped by completion date, newest first
 	import { store } from '#lib/store.svelte.ts';
@@ -27,8 +28,8 @@
 	});
 
 	const subs = (id: string) => store.children(id).length;
-	const weekday = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString('zh-CN', { weekday: 'short' });
-	const time = (iso: string) => new Date(iso).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Shanghai' });
+	const weekday = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'short' });
+	const time = (iso: string) => new Date(iso).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Shanghai' });
 	const today = $derived(new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Shanghai' }));
 </script>
 
@@ -38,7 +39,7 @@
 		<span class="label">{tops.length}</span>
 		<span class="spacer"></span>
 		<button class="icon-btn" aria-label="Search" onclick={() => (showSearch = !showSearch)}>
-			<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4 4" /></svg>
+			<PixelIcon name="search" size={20} />
 		</button>
 	</header>
 
@@ -82,15 +83,15 @@
 <style>
 	.head { display: flex; align-items: center; padding: 2px 2px 0; }
 	.filters { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 2px; }
-	.search { height: 42px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); padding: 0 20px; font-size: 16px; outline: none; }
-	.search:focus { border-color: var(--pink); }
+	.search { height: 42px; --px: 1px; --frame: var(--line); border: var(--px) solid transparent; --fill: var(--card); background: var(--pxr); padding: 0 20px; font-size: 16px; outline: none; }
+	.search:focus { --frame: var(--pink); }
 	.head { display: flex; align-items: baseline; gap: 10px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
 	.date { font-size: 18px; font-weight: 500; font-variant-numeric: tabular-nums; }
 	.item { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 42px; padding: 4px 0; text-align: left; border-bottom: 1px solid var(--line); }
 	.item:last-child { border-bottom: 0; }
 	/* Tick + tier pill tinted by the task's tier color (same mix as TaskNode); untiered falls back to pink */
 	.item[data-tier] { --tier-fill: color-mix(in srgb, var(--tier-color) 22%, var(--card)); --tier-accent: color-mix(in srgb, var(--tier-color) 55%, var(--card)); --tier-ink: color-mix(in srgb, var(--tier-color) 60%, var(--ink)); }
-	.tick { width: 22px; height: 22px; border-radius: 50%; background: var(--tier-accent, var(--pink)); color: var(--tier-ink, var(--on-pink)); display: grid; place-items: center; font-size: 13px; flex: none; }
+	.tick { width: 22px; height: 22px; background: var(--tier-accent, var(--pink)); color: var(--tier-ink, var(--on-pink)); display: grid; place-items: center; font-size: 13px; flex: none; }
 	.tier { background: var(--tier-fill); color: var(--tier-ink); }
 	.tt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 	.subs, .at { flex: none; }

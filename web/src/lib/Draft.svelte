@@ -65,7 +65,7 @@
 	.draft { display: flex; align-items: center; gap: var(--task-gap); min-height: 44px; padding-left: calc(var(--task-inset) + var(--level-indent)); }
 	.fold-slot { width: var(--task-fold); height: 28px; flex: none; }
 	.chk { width: var(--task-check); height: 44px; display: grid; place-items: center; flex: none; }
-	.dot { width: var(--task-ring); height: var(--task-ring); border-radius: 50%; border: 2px dashed var(--line); flex: none; }
+	.dot { width: var(--task-ring); height: var(--task-ring); border: 2px dashed var(--line); flex: none; }
 	input { flex: 1; min-width: 0; height: 40px; border: 0; border-bottom: 2px solid var(--pink); background: transparent; font-size: 16px; outline: none; padding: 0; }
 	@media (min-width: 900px) {
 		.draft { min-height: 48px; }

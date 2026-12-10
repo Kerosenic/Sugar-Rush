@@ -1,5 +1,10 @@
 import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test';
 
+// Logs and Done are hidden by default; these tests navigate through them
+test.beforeEach(async ({ page }) => {
+	await page.addInitScript(() => { if (localStorage.getItem('candy-nav-hidden') === null) localStorage.setItem('candy-nav-hidden', '[]'); });
+});
+
 /** Sign in and wait until the list is usable */
 async function login(page: Page) {
 	await page.goto('/');
@@ -120,7 +125,8 @@ test('a T2 prefix is recognized as a tier and stripped from the title', async ({
 	expect(task?.tier).toBe(2);
 	expect(task?.title).toBe(t);
 	const row = await rowOf(page, t);
-	await expect(row).toHaveCSS('border-top-left-radius', '999px');
+	// Tiered rows are drawn as a pixel-rounded capsule (stepped corners painted as background layers)
+	expect(await row.evaluate((el) => getComputedStyle(el).backgroundImage)).toContain('linear-gradient');
 	// The row tint comes from the tier color the user picked (default T2 color)
 	expect(await row.evaluate((el) => getComputedStyle(el).getPropertyValue('--tier-color').trim())).toBe('#b9a8f0');
 	await expect(row.getByText('ACADEMICS/WORK', { exact: true })).toBeVisible();
@@ -416,7 +422,7 @@ test('switching pages offline still shows local data', async ({ page, context })
 	await expect(page.getByText('Total', { exact: true })).toBeVisible();
 	await page.getByRole('link', { name: 'Done' }).click();
 	await expect(page.getByRole('heading', { name: 'Done' })).toBeVisible();
-	await page.getByRole('link', { name: 'List' }).click();
+	await page.getByRole('link', { name: 'To-do' }).click();
 	await expect.poll(() => titles(page)).toContain(t);
 	await expect(page.locator('.sync.top')).toContainText('Offline');
 

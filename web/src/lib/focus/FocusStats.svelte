@@ -28,7 +28,7 @@
 		<span><small>Week</small>{fmtHMS(totals.week_sec)}</span>
 		<span><small>Total</small>{fmtHMS(totals.total_sec)}</span>
 	</span>
-	<svg class="spark" viewBox="0 0 70 24" aria-hidden="true" style:--bar={color ?? 'var(--muted)'}>
+	<svg class="spark" viewBox="0 0 70 24" shape-rendering="crispEdges" aria-hidden="true" style:--bar={color ?? 'var(--muted)'}>
 		{#each totals.week_days as v, i (i)}
 			<rect x={i * 10 + 1} y={24 - Math.max(2, (v / peak) * 22)} width="7" height={Math.max(2, (v / peak) * 22)} rx="2" class:empty={v === 0} class:today={i === todayIndex}><title>{DAYS[i]} {fmtHMS(v)}</title></rect>
 		{/each}
@@ -59,7 +59,7 @@
 {/if}
 
 <style>
-	.strip { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 14px; border-radius: var(--r-md); background: var(--card); border: 1px solid var(--line); text-align: left; }
+	.strip { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 14px; --fill: var(--card); background: var(--pxr); --px: 1px; --frame: var(--line); border: var(--px) solid transparent; text-align: left; }
 	.nums { flex: 1; min-width: 0; display: flex; gap: 14px; font-size: 15px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 	.nums span { display: grid; gap: 1px; min-width: 0; }
 	small { font-size: 11px; color: var(--muted); }
@@ -72,7 +72,7 @@
 	th:first-child, td:first-child { text-align: left; padding-left: 0; }
 	td { text-align: right; padding: 8px 0 8px 8px; border-top: 1px solid var(--line); white-space: nowrap; }
 	td:first-child { white-space: normal; overflow-wrap: anywhere; }
-	td i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 8px; background: var(--line); vertical-align: 1px; }
+	td i { display: inline-block; width: 9px; height: 9px; clip-path: var(--notch1); margin-right: 8px; background: var(--line); vertical-align: 1px; }
 	p { margin: 12px 0 0; font-size: 12px; }
 	@media (max-width: 360px) { .strip { gap: 8px; padding: 10px 12px; } .nums { gap: 8px; font-size: 13px; } .spark { width: 50px; } }
 </style>

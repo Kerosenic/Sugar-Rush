@@ -1,5 +1,56 @@
-/* Sugar Rush design tokens: light gray canvas, white cards, large radii, black primary button and pink accent */
+/* Sugar Rush design tokens: light gray canvas, white cards, black primary button and pastel pink accent,
+   drawn as pixel art: pixel fonts everywhere, rounded corners made of pixel steps, hard (unblurred) shading */
+/* Pixel fonts (SIL OFL, licences next to the files): Departure Mono for display text and digits, DotGothic16 for body copy */
+@font-face {
+	font-family: 'Departure Mono';
+	src: url('./lib/fonts/DepartureMono.woff2') format('woff2');
+	font-weight: 400;
+	font-style: normal;
+	font-display: swap;
+}
+@font-face {
+	font-family: 'DotGothic16';
+	src: url('./lib/fonts/DotGothic16.woff2') format('woff2');
+	font-weight: 400;
+	font-style: normal;
+	font-display: swap;
+}
+/*
+ * Pixel-rounded box: --pxr paints a rounded rectangle out of whole "pixels" (--px) as background layers,
+ * so the stepped outline stays unbroken and nothing is clipped (popovers inside cards still show).
+ * Usage: border: var(--px) solid transparent; background: var(--pxr); with --frame (outline) and --fill colours.
+ * Corner shape, per row from the top: inset 3, 1, 1, then flush; the outline follows the steps.
+ * Declared on every element (and pseudo-element) so var(--px/--frame/--fill) resolve per element.
+ */
+*, *::before, *::after {
+	--pxr:
+		linear-gradient(var(--frame) 0 0) left var(--px) top var(--px) / calc(2 * var(--px)) var(--px) no-repeat border-box,
+		linear-gradient(var(--frame) 0 0) left var(--px) top calc(2 * var(--px)) / var(--px) var(--px) no-repeat border-box,
+		linear-gradient(var(--frame) 0 0) right var(--px) top var(--px) / calc(2 * var(--px)) var(--px) no-repeat border-box,
+		linear-gradient(var(--frame) 0 0) right var(--px) top calc(2 * var(--px)) / var(--px) var(--px) no-repeat border-box,
+		linear-gradient(var(--frame) 0 0) left var(--px) bottom var(--px) / calc(2 * var(--px)) var(--px) no-repeat border-box,
+		linear-gradient(var(--frame) 0 0) left var(--px) bottom calc(2 * var(--px)) / var(--px) var(--px) no-repeat border-box,
+		linear-gradient(var(--frame) 0 0) right var(--px) bottom var(--px) / calc(2 * var(--px)) var(--px) no-repeat border-box,
+		linear-gradient(var(--frame) 0 0) right var(--px) bottom calc(2 * var(--px)) / var(--px) var(--px) no-repeat border-box,
+		linear-gradient(var(--frame) 0 0) left calc(3 * var(--px)) top 0 / calc(100% - 6 * var(--px)) var(--px) no-repeat border-box,
+		linear-gradient(var(--frame) 0 0) left calc(3 * var(--px)) bottom 0 / calc(100% - 6 * var(--px)) var(--px) no-repeat border-box,
+		linear-gradient(var(--frame) 0 0) left 0 top calc(3 * var(--px)) / var(--px) calc(100% - 6 * var(--px)) no-repeat border-box,
+		linear-gradient(var(--frame) 0 0) right 0 top calc(3 * var(--px)) / var(--px) calc(100% - 6 * var(--px)) no-repeat border-box,
+		linear-gradient(var(--fill) 0 0) padding-box;
+	/* Same stepped outline as a clip, for decorative shapes without a frame (dots, badges, swatches) */
+	--pxclip: polygon(
+		calc(3 * var(--px)) 0, calc(100% - 3 * var(--px)) 0, calc(100% - 3 * var(--px)) var(--px), calc(100% - var(--px)) var(--px),
+		calc(100% - var(--px)) calc(3 * var(--px)), 100% calc(3 * var(--px)), 100% calc(100% - 3 * var(--px)), calc(100% - var(--px)) calc(100% - 3 * var(--px)),
+		calc(100% - var(--px)) calc(100% - var(--px)), calc(100% - 3 * var(--px)) calc(100% - var(--px)), calc(100% - 3 * var(--px)) 100%, calc(3 * var(--px)) 100%,
+		calc(3 * var(--px)) calc(100% - var(--px)), var(--px) calc(100% - var(--px)), var(--px) calc(100% - 3 * var(--px)), 0 calc(100% - 3 * var(--px)),
+		0 calc(3 * var(--px)), var(--px) calc(3 * var(--px)), var(--px) var(--px), calc(3 * var(--px)) var(--px));
+}
+/* Tiny dots (10px or less): just the corner pixel knocked out */
+:root { --notch1: polygon(1px 0, calc(100% - 1px) 0, calc(100% - 1px) 1px, 100% 1px, 100% calc(100% - 1px), calc(100% - 1px) calc(100% - 1px), calc(100% - 1px) 100%, 1px 100%, 1px calc(100% - 1px), 0 calc(100% - 1px), 0 1px, 1px 1px); }
 :root {
+	--px: 3px;               /* One "pixel" of the UI: border width, corner step and press depth */
+	--font-pixel: 'Departure Mono', 'DotGothic16', 'PingFang SC', 'Noto Sans CJK SC', system-ui, sans-serif;
+	--font-body: 'DotGothic16', 'PingFang SC', 'Noto Sans CJK SC', system-ui, sans-serif;
 	--bg: #eef0f2;
 	--card: #ffffff;
 	--soft: #f5f6f7;
@@ -40,15 +91,16 @@
 	--task-gap: 4px;
 	--task-ring: 22px;
 	--lead: calc(var(--task-inset) + var(--task-fold) + var(--task-check) + 2 * var(--task-gap));
-	--r-lg: 28px;
-	--r-md: 18px;
-	--r-sm: 12px;
+	--r-lg: 0px;
+	--r-md: 0px;
+	--r-sm: 0px;
 	/* Motion tokens: one easing curve and three durations across the whole app */
 	--ease: cubic-bezier(.2,.8,.2,1);
 	--dur-fast: .15s;
 	--dur: .22s;
 	--dur-slow: .4s;
-	font-family: 'Inter', 'PingFang SC', 'Noto Sans CJK SC', system-ui, sans-serif;
+	font-family: var(--font-body); font-synthesis: none; /* single-weight pixel fonts: no smeared faux bold */
+	-webkit-font-smoothing: none;
 	color: var(--ink);
 	background: var(--bg);
 	-webkit-tap-highlight-color: transparent;
@@ -95,51 +147,58 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; background: 
 input, textarea { font: inherit; color: inherit; }
 a { color: inherit; text-decoration: none; }
 
-.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 20px; }
-.soft { background: var(--soft); border-radius: var(--r-md); padding: 16px; }
-.big { font-size: 40px; font-weight: 300; letter-spacing: -0.02em; line-height: 1.1; }
+/* Panels: pixel-rounded frame painted by --pxr (no clip-path, so popovers inside are never cut off) */
+.card { --frame: var(--line); --fill: var(--card); background: var(--pxr); border: var(--px) solid transparent; padding: 20px; }
+.soft { --fill: var(--soft); --frame: var(--fill); background: var(--pxr); border: var(--px) solid transparent; padding: 16px; }
+/* Display text in the display pixel font; body copy uses the body pixel font from :root */
+.big, .h1, .h2, .btn, .seg button, .filter-chip, .pill, .label { font-family: var(--font-pixel); }
+.big { font-size: 40px; font-weight: 500; letter-spacing: 0; line-height: 1.1; }
 .label { font-size: 14px; color: var(--muted); }
-.h1 { font-size: 28px; font-weight: 500; margin: 0; letter-spacing: -0.01em; }
-.h2 { font-size: 20px; font-weight: 500; margin: 0 0 12px; }
+.h1 { font-size: 30px; font-weight: 600; margin: 0; letter-spacing: 0; }
+.h2 { font-size: 20px; font-weight: 600; margin: 0 0 12px; }
 
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 52px; padding: 0 24px; border-radius: 999px; background: var(--ink); color: var(--on-ink); font-size: 16px; }
+/* Pixel buttons: pixel-rounded corners and a press that sinks by one pixel */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 52px; padding: 0 24px; --fill: var(--ink); --frame: var(--fill); background: var(--pxr); border: var(--px) solid transparent; color: var(--on-ink); font-size: 16px; }
 .btn:disabled { opacity: 0.4; cursor: default; }
-.btn.ghost { background: var(--soft); color: var(--ink); border: 1px solid var(--line); }
-.btn.pink { background: var(--pink); color: var(--on-pink); }
-.btn.sm { height: 44px; padding: 0 16px; font-size: 14px; }
+.btn.ghost { --fill: var(--soft); --frame: var(--line); color: var(--ink); }
+.btn.pink { --fill: var(--pink); color: var(--on-pink); }
+.btn.sm { height: 44px; padding: 0 16px; font-size: 15px; }
 .btn.block { width: 100%; }
 
-.filter-chip { height: 32px; padding: 0 12px; border-radius: 999px; background: var(--card); border: 1px solid var(--line); font-size: 13px; color: var(--muted); flex: none; }
-.filter-chip[aria-pressed=true] { background: var(--ink); border-color: var(--ink); color: var(--on-ink); }
-.filter-chip { transition: color var(--dur-fast), background-color var(--dur-fast), border-color var(--dur-fast); }
+.filter-chip { height: 32px; padding: 0 12px; --px: 2px; --fill: var(--card); --frame: var(--line); background: var(--pxr); border: var(--px) solid transparent; font-size: 13px; color: var(--muted); flex: none; }
+.filter-chip[aria-pressed=true] { --fill: var(--ink); --frame: var(--ink); color: var(--on-ink); }
+.filter-chip { transition: color var(--dur-fast); }
 
 /* Segmented switch: one set of mutually exclusive options (view, range), easier to read than a row of separate pills */
-.seg { display: inline-flex; padding: 3px; gap: 2px; border-radius: 999px; background: var(--card); border: 1px solid var(--line); }
-.seg button { height: 34px; padding: 0 14px; border-radius: 999px; font-size: 14px; color: var(--muted); transition: color var(--dur-fast), background-color var(--dur-fast); }
-.seg button[aria-pressed=true] { background: var(--ink); color: var(--on-ink); }
+.seg { display: inline-flex; padding: 3px; gap: 2px; --fill: var(--card); --frame: var(--line); background: var(--pxr); border: var(--px) solid transparent; }
+.seg button { --px: 2px; height: 34px; padding: 0 12px; border: var(--px) solid transparent; font-size: 14px; color: var(--muted); transition: color var(--dur-fast); }
+.seg button[aria-pressed=true] { --fill: var(--ink); --frame: var(--ink); background: var(--pxr); color: var(--on-ink); }
 .seg button:disabled { cursor: default; }
 
-.pill { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 12px; background: var(--pink-soft); color: var(--pink-ink); }
-.pill.gray { background: var(--soft); color: var(--muted); }
-.pill.red { background: var(--red-soft); color: var(--red); }
+.pill { display: inline-block; padding: 3px 10px; --px: 2px; --fill: var(--pink-soft); --frame: var(--fill); background: var(--pxr); border: var(--px) solid transparent; font-size: 12px; color: var(--pink-ink); }
+.pill.gray { --fill: var(--soft); color: var(--muted); }
+.pill.red { --fill: var(--red-soft); color: var(--red); }
 
 .field { display: flex; flex-direction: column; gap: 6px; }
-.field input, .field textarea { width: 100%; min-width: 0; height: 48px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--soft); padding: 0 14px; font-size: 18px; outline: none; }
-.field input:focus, .field textarea:focus { border-color: var(--ink); background: var(--input-focus); }
+.field input, .field textarea { width: 100%; min-width: 0; height: 48px; --frame: var(--line); --fill: var(--soft); border: var(--px) solid transparent; background: var(--pxr); padding: 0 14px; font-size: 18px; outline: none; }
+.field input:focus, .field textarea:focus { --frame: var(--ink); --fill: var(--input-focus); }
 
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .stack { display: flex; flex-direction: column; gap: 16px; }
 .row { display: flex; align-items: center; gap: 12px; }
 .wrap-row { flex-wrap: wrap; gap: 8px; }
 .spacer { flex: 1; }
-.notice { border-radius: var(--r-md); padding: 12px 16px; font-size: 14px; border: 1px solid var(--line); background: var(--card); }
-.notice.warn { background: var(--red-soft); border-color: var(--warn-line); color: var(--danger); }
-.notice.ok { background: var(--pink-soft); border-color: var(--ok-line); color: var(--pink-ink); }
+.notice { padding: 12px 16px; font-size: 14px; --frame: var(--line); --fill: var(--card); border: var(--px) solid transparent; background: var(--pxr); }
+.notice.warn { --fill: var(--red-soft); --frame: var(--warn-line); color: var(--danger); }
+.notice.ok { --fill: var(--pink-soft); --frame: var(--ok-line); color: var(--pink-ink); }
 
-.btn, .card, .tap { transition: transform var(--dur-fast) var(--ease), background-color var(--dur), border-color var(--dur), opacity var(--dur); }
-.btn:active:not(:disabled), .tap:active { transform: scale(.96); }
+.btn, .card, .tap { transition: transform var(--dur-fast) steps(2), background-color var(--dur), border-color var(--dur), opacity var(--dur); }
+/* Press: sink one pixel, like a pushed pixel button */
+.btn:active:not(:disabled) { transform: translateY(var(--px)); }
+.tap:active { transform: translateY(2px); }
 
-.page > * { animation: rise var(--dur-slow) var(--ease) both; }
+/* Entrances move in whole steps, like sprite frames */
+.page > * { animation: rise var(--dur-slow) steps(4, end) both; }
 .page > *:nth-child(2) { animation-delay: .04s; }
 .page > *:nth-child(3) { animation-delay: .08s; }
 .page > *:nth-child(n+4) { animation-delay: .12s; }
@@ -149,7 +208,7 @@ a { color: inherit; text-decoration: none; }
 /* Lock page scrolling behind an open sheet */
 html:has(dialog[open]) { overflow: hidden; }
 @keyframes pop { 0% { transform: scale(.6); opacity: 0; } 70% { transform: scale(1.08); } 100% { transform: scale(1); opacity: 1; } }
-.pop { animation: pop .35s var(--ease) both; }
+.pop { animation: pop .35s steps(5, end) both; }
 
 @media (prefers-reduced-motion: reduce) {
 	*, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
@@ -158,13 +217,13 @@ html:has(dialog[open]) { overflow: hidden; }
 * { scrollbar-width: thin; scrollbar-color: var(--ring) transparent; }
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: var(--ring); border-radius: 999px; border: 2px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb { background: var(--ring); border-radius: 0; border: 2px solid transparent; background-clip: padding-box; }
 
 .grid2 > *, .stack > *, .card { min-width: 0; }
 /* Deeply nested tasks still need room for the title, checkbox and row-end button. */
 .task-level { --level-indent: clamp(0px, var(--indent) * var(--d), 100% - 14rem); }
-.icon-btn { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--soft); flex: none; color: var(--muted); }
-.icon-btn:active { background: var(--line); }
+.icon-btn { width: 44px; height: 44px; display: grid; place-items: center; --fill: var(--soft); --frame: var(--fill); background: var(--pxr); border: var(--px) solid transparent; flex: none; color: var(--muted); }
+.icon-btn:active { --fill: var(--line); }
 .hit { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
 
 .task-drag-preview {
@@ -174,11 +233,12 @@ html:has(dialog[open]) { overflow: hidden; }
 	left: 0;
 	max-width: min(320px, 80vw);
 	padding: 8px 14px;
-	border: 1px solid var(--pink);
-	border-radius: 8px;
-	background: var(--card);
-	box-shadow: 0 4px 16px var(--shadow);
-	font-size: 14px;
+	border: var(--px) solid transparent;
+	--frame: var(--pink);
+	--fill: var(--card);
+	background: var(--pxr);
+	font-family: var(--font-pixel);
+	font-size: 15px;
 	font-weight: 500;
 	overflow: hidden;
 	text-overflow: ellipsis;
@@ -196,8 +256,7 @@ html:has(dialog[open]) { overflow: hidden; }
 /* ---------- Compact phone layout: less padding, the space goes back to content ---------- */
 @media (max-width: 899px) {
 	:root {
-		--r-lg: 20px;
-		--r-md: 14px;
+		--px: 2px;
 		--indent: 14px; /* Indent per subtask level */
 		--task-inset: 7px;
 		--task-fold: 22px;
@@ -215,3 +274,15 @@ html:has(dialog[open]) { overflow: hidden; }
 	.btn.sm { height: 40px; padding: 0 14px; font-size: 14px; }
 	.notice { padding: 10px 12px; font-size: 13px; }
 }
+
+/* Native checkboxes (switches excluded): square pixel boxes with the pixel check sprite as the tick */
+input[type=checkbox]:not([role=switch]) {
+	appearance: none; display: inline-grid; place-items: center; flex: none; margin: 0;
+	width: 20px; height: 20px; border: 2px solid var(--ring); border-radius: 0; background: var(--card); cursor: pointer;
+}
+input[type=checkbox]:not([role=switch]):checked { background: var(--ink); border-color: var(--ink); }
+input[type=checkbox]:not([role=switch]):checked::after {
+	content: ''; width: 12px; height: 12px; background: var(--on-ink);
+	mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' shape-rendering='crispEdges'%3E%3Cpath d='M10 2h2v1h-2zM9 3h2v1h-2zM8 4h2v1h-2zM1 5h2v1h-2zM7 5h2v1h-2zM2 6h2v1h-2zM6 6h2v1h-2zM3 7h4v1h-4zM4 8h2v1h-2z'/%3E%3C/svg%3E") center / 12px 12px no-repeat;
+}
+input[type=checkbox]:not([role=switch]):focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }

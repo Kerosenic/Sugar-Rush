@@ -97,18 +97,18 @@
 	label, .group { display: grid; gap: 6px; font-size: 13px; color: var(--muted); min-width: 0; }
 	.legend { display: flex; justify-content: space-between; align-items: baseline; }
 	.legend small { font-size: 12px; font-variant-numeric: tabular-nums; }
-	input, select, textarea { min-width: 0; width: 100%; border: 1px solid var(--line); border-radius: var(--r-sm); padding: 8px 10px; min-height: 44px; background: var(--soft); color: var(--ink); font: inherit; font-size: 16px; }
+	input, select, textarea { min-width: 0; width: 100%; --px: 1px; --frame: var(--line); border: var(--px) solid transparent; padding: 8px 10px; min-height: 44px; --fill: var(--soft); background: var(--pxr); color: var(--ink); font: inherit; font-size: 16px; }
 	textarea { resize: vertical; field-sizing: content; min-height: 66px; }
-	input:focus-visible, select:focus-visible, textarea:focus-visible { border-color: var(--ink); background: var(--card); outline: 1px solid var(--ink); }
+	input:focus-visible, select:focus-visible, textarea:focus-visible { --frame: var(--ink); --fill: var(--card); outline: 1px solid var(--ink); }
 	.span { margin-top: -8px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 	.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-items: end; }
 	.scores { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 4px; }
-	.scores button { height: 40px; border-radius: 10px; background: var(--soft); border: 1px solid var(--line); color: var(--ink); font-variant-numeric: tabular-nums; transition: background-color var(--dur-fast), color var(--dur-fast); }
-	.seg { display: grid; grid-template-columns: repeat(3, 1fr); width: 100%; }
-	.seg button { color: var(--ink); }
+	.scores button { height: 40px; --fill: var(--soft); background: var(--pxr); --px: 1px; --frame: var(--line); border: var(--px) solid transparent; color: var(--ink); font-variant-numeric: tabular-nums; transition: background-color var(--dur-fast), color var(--dur-fast); }
+	.seg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; }
+	.seg button { color: var(--ink); padding: 0 4px; font-size: 13px; min-width: 0; overflow-wrap: anywhere; }
 	.chips { display: flex; gap: 6px; flex-wrap: wrap; }
-	.chips button { min-height: 40px; padding: 4px 14px; background: var(--card); border: 1px solid var(--line); border-radius: 999px; color: var(--ink); transition: background-color var(--dur-fast), color var(--dur-fast); }
-	.chips [aria-pressed=true], .scores [aria-pressed=true] { background: var(--ink); color: var(--on-ink); border-color: var(--ink); }
+	.chips button { min-height: 40px; padding: 4px 14px; --fill: var(--card); background: var(--pxr); --px: 1px; --frame: var(--line); border: var(--px) solid transparent; color: var(--ink); transition: background-color var(--dur-fast), color var(--dur-fast); }
+	.chips [aria-pressed=true], .scores [aria-pressed=true] { --fill: var(--ink); color: var(--on-ink); --frame: var(--ink); }
 	.seg [aria-pressed=true] { color: var(--on-ink); }
 	.more { border-top: 1px solid var(--line); }
 	details { border-bottom: 1px solid var(--line); }

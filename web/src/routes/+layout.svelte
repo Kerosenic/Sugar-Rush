@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PixelIcon from '#lib/PixelIcon.svelte';
 	import '../app.css';
 	import { version } from '$app/env';
 	import { page } from '$app/state';
@@ -79,31 +80,30 @@
 {#if ready}
 	<div class="shell">
 		<aside>
-			<div class="brand">Sugar Rush
-				<button class="theme" onclick={toggleTheme} aria-label={theme.dark ? 'Switch to light' : 'Switch to dark'} title={theme.dark ? 'Switch to light' : 'Switch to dark'}>
-					{#if theme.dark}
-						<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/></svg>
-					{:else}
-						<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
-					{/if}
-				</button>
-			</div>
+			<div class="brand">Sugar Rush</div>
 			{#each visibleNav() as n (n.href)}
 				<a href={n.href} class:on={active(n.href)}>
-					<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-						{#each n.paths as d}<path {d} />{/each}
-					</svg>
+					<PixelIcon name={n.icon} size={22} />
 					<span class="text">
 						<span>{n.label}</span>
 						{#if n.game}<b class="bal" class:neg={balance < 0} data-testid="nav-balance" title="Points">{fmtWhole(balance)}</b>{/if}
 					</span>
 				</a>
 			{/each}
-			{#if showStatus}
-				<div class="sync" class:off={!store.online}>
-					<i></i><span>{status}</span>
-				</div>
-			{/if}
+			<div class="foot">
+				{#if showStatus}
+					<div class="sync" class:off={!store.online}>
+						<i></i><span>{status}</span>
+					</div>
+				{/if}
+				<button class="theme" onclick={toggleTheme} aria-label={theme.dark ? 'Switch to light' : 'Switch to dark'} title={theme.dark ? 'Switch to light' : 'Switch to dark'}>
+					{#if theme.dark}
+						<PixelIcon name="sun" size={18} />
+					{:else}
+						<PixelIcon name="moon" size={18} />
+					{/if}
+				</button>
+			</div>
 		</aside>
 		<main>
 			{#if showStatus}
@@ -126,32 +126,37 @@
 <style>
 	.shell { min-height: 100dvh; }
 	main { max-width: 960px; margin: 0 auto; padding: 10px 10px 88px; }
-	aside { position: fixed; z-index: 10; bottom: 0; left: 0; right: 0; display: flex; justify-content: space-around; background: var(--card); border-top: 1px solid var(--line); padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); }
-	aside a { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 11px; color: var(--faint); padding: 4px 16px; position: relative; }
+	aside { position: fixed; z-index: 10; bottom: 0; left: 0; right: 0; display: flex; justify-content: space-around; background: var(--card); border-top: var(--px) solid var(--line); padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); }
+	aside a { display: flex; flex-direction: column; align-items: center; gap: 2px; font-family: var(--font-pixel); font-size: 12px; color: var(--faint); padding: 4px 16px; position: relative; }
 	aside a.on { color: var(--ink); }
 	@media (max-width: 899px) { aside a { flex: 1; padding: 4px 0; } }
-	aside a.on::before { content: ''; position: absolute; top: -9px; width: 28px; height: 3px; border-radius: 2px; background: var(--pink); }
-	.brand { display: none; }
+	aside a.on::before { content: ''; position: absolute; top: -11px; width: 28px; height: 4px; border-radius: 0; background: var(--pink); }
+	.brand, .foot { display: none; }
 	.text { display: contents; }
 	/* Points chip: a small pill on the Game icon on phones, under the label on the sidebar */
-	.bal { position: absolute; top: -2px; left: calc(50% + 4px); min-width: 18px; height: 16px; padding: 0 5px; border-radius: 999px; background: var(--pink); color: var(--on-pink); font-size: 10px; font-weight: 600; line-height: 16px; text-align: center; font-variant-numeric: tabular-nums; }
+	.bal { position: absolute; font-family: var(--font-pixel); top: -2px; left: calc(50% + 4px); min-width: 18px; height: 16px; padding: 0 5px; --px: 2px; clip-path: var(--pxclip); background: var(--pink); color: var(--on-pink); font-size: 10px; font-weight: 600; line-height: 16px; text-align: center; font-variant-numeric: tabular-nums; }
 	.bal.neg { background: var(--pink-soft); color: var(--pink-ink); }
 	.sync { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
-	.sync i { width: 7px; height: 7px; border-radius: 50%; background: var(--pink); }
+	.sync i { width: 7px; height: 7px; clip-path: var(--notch1); background: var(--pink); }
 	.sync.off i { background: var(--muted); }
 	.sync.top { justify-content: flex-end; margin-bottom: 6px; }
 	aside .sync { display: none; }
 	@media (min-width: 900px) {
-		aside { top: 0; right: auto; width: 220px; flex-direction: column; justify-content: flex-start; gap: 4px; border-top: 0; border-right: 1px solid var(--line); padding: 28px 16px; }
-		aside a { flex-direction: row; gap: 12px; font-size: 15px; padding: 12px 14px; border-radius: 14px; color: var(--muted); }
-		aside a.on { background: var(--ink); color: var(--on-ink); }
+		aside { top: 0; right: auto; width: 220px; flex-direction: column; justify-content: flex-start; gap: 4px; border-top: 0; border-right: var(--px) solid var(--line); padding: 28px 16px; }
+		aside a { flex-direction: row; gap: 12px; font-size: 17px; padding: 12px 14px; color: var(--muted); --fill: transparent; --frame: var(--fill); border: var(--px) solid transparent; background: var(--pxr); }
+		/* Pink accent painted over the frame's left edge (same geometry as that --pxr layer) so it sits flush with the outside */
+		aside a.on { --fill: var(--ink); color: var(--on-ink); background: linear-gradient(var(--pink) 0 0) left 0 top calc(3 * var(--px)) / var(--px) calc(100% - 6 * var(--px)) no-repeat border-box, var(--pxr); }
+		aside a:not(.on):hover { --fill: var(--soft); color: var(--ink); }
 		aside a.on::before { display: none; }
 		.text { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0; }
 		.bal { position: static; height: 18px; line-height: 18px; font-size: 11px; padding: 0 7px; }
-		.brand { display: flex; align-items: center; justify-content: space-between; font-size: 22px; font-weight: 600; padding: 0 4px 24px 14px; }
-		.theme { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; color: var(--muted); transition: background-color var(--dur-fast), color var(--dur-fast); }
-		.theme:hover { background: var(--soft); color: var(--ink); }
-		aside .sync { display: flex; margin-top: auto; padding: 0 14px; }
+		.brand { display: block; font-family: var(--font-pixel); font-size: 26px; line-height: 1.2; padding: 0 14px 24px; }
+		/* Sidebar footer: sync status on the left, theme toggle pinned bottom right */
+		.foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: auto; padding: 0 0 0 14px; }
+		.foot .theme { margin-left: auto; }
+		.theme { width: 36px; height: 36px; display: grid; place-items: center; color: var(--muted); transition: background-color var(--dur-fast), color var(--dur-fast); --fill: transparent; --px: 2px; --frame: var(--fill); border: var(--px) solid transparent; background: var(--pxr); }
+		.theme:hover { --fill: var(--soft); color: var(--ink); }
+		aside .sync { display: flex; }
 		.sync.top { display: none; }
 		main { margin-left: calc(220px + max(0px, (100vw - 220px - 960px) / 2)); margin-right: auto; padding: 40px 40px 60px; }
 	}

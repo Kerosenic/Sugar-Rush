@@ -1,5 +1,10 @@
 import { test, expect } from '@playwright/test';
 
+// Logs and Done are hidden by default; these tests navigate through them
+test.beforeEach(async ({ page }) => {
+	await page.addInitScript(() => { if (localStorage.getItem('candy-nav-hidden') === null) localStorage.setItem('candy-nav-hidden', '[]'); });
+});
+
 test('consecutive time entries, sleep, review tags and atomic split',async({page},info)=>{
 	const mobile=info.project.name==='mobile';
 	const date=mobile?'2026-11-03':'2026-11-04';

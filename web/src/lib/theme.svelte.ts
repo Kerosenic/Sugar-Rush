@@ -7,8 +7,8 @@ const media = typeof matchMedia === 'undefined' ? null : matchMedia('(prefers-co
 const stored = (): ThemeMode => {
 	try {
 		const v = localStorage.getItem(KEY);
-		return v === 'light' || v === 'dark' ? v : 'system';
-	} catch { return 'system'; }
+		return v === 'system' || v === 'dark' ? v : 'light';
+	} catch { return 'light'; }
 };
 
 export const theme = $state({ mode: stored(), dark: false });
@@ -28,7 +28,7 @@ function apply(animate: boolean) {
 export function setTheme(mode: ThemeMode) {
 	theme.mode = mode;
 	try {
-		if (mode === 'system') localStorage.removeItem(KEY);
+		if (mode === 'light') localStorage.removeItem(KEY);
 		else localStorage.setItem(KEY, mode);
 	} catch { /* If it cannot be stored, it only lasts this session */ }
 	apply(true);

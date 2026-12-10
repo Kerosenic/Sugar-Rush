@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PixelIcon from '#lib/PixelIcon.svelte';
 	// Settings - tiers and flags: list plus a sheet to rename, recolor, add or delete. A tier/flag still used by a task cannot be deleted.
 	import { ApiError, errorText } from './api.ts';
 	import Sheet from './Sheet.svelte';
@@ -85,7 +86,7 @@
 			<button class="item" onclick={() => open('tier', t)}>
 				<i style:background={t.color}></i>
 				<span><strong>{t.name}</strong><small>{count('tier', t.id)} tasks</small></span>
-				<svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
+				<PixelIcon name="chevron-right" size={16} />
 			</button>
 		{:else}
 			<p class="label">No tiers yet.</p>
@@ -101,7 +102,7 @@
 			<button class="item" onclick={() => open('flag', f)}>
 				<i style:background={f.color}></i>
 				<span><strong>{f.name}</strong><small>{count('flag', f.id)} tasks</small></span>
-				<svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
+				<PixelIcon name="chevron-right" size={16} />
 			</button>
 		{:else}
 			<p class="label">No flags yet.</p>
@@ -121,7 +122,7 @@
 					{#each SWATCHES as s}<button type="button" class="swatch" style:background={s} aria-label={'Color ' + s} aria-pressed={formColor.toLowerCase() === s.toLowerCase()} onclick={() => (formColor = s)}></button>{/each}
 					<label class="swatch custom" title="Custom color" style:background={SWATCHES.some((s) => s.toLowerCase() === formColor.toLowerCase()) ? undefined : formColor}>
 						<input type="color" aria-label="Custom color" bind:value={formColor}/>
-						<svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+						<PixelIcon name="plus" size={16} />
 					</label>
 				</div>
 			</div>
@@ -145,19 +146,19 @@
 	p { margin: 0; }
 	.list { display: grid; }
 	.item { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 6px 0; text-align: left; border-top: 1px solid var(--line); }
-	.item i { width: 14px; height: 14px; border-radius: 50%; flex: none; box-shadow: inset 0 0 0 1px #0000001a; }
+	.item i { width: 14px; height: 14px; flex: none; box-shadow: inset 0 0 0 1px #0000001a; }
 	.item span { flex: 1; min-width: 0; display: grid; gap: 2px; }
 	.item strong { font-weight: 500; font-size: 15px; overflow-wrap: anywhere; }
 	.item small { font-size: 12px; color: var(--muted); }
-	.item svg { color: var(--muted); flex: none; }
+	.item :global(svg) { color: var(--muted); flex: none; }
 	@media (hover: hover) { .item:hover strong { text-decoration: underline; text-underline-offset: 3px; } }
 
 	.form { display: grid; gap: 16px; }
 	label, .group { display: grid; gap: 6px; font-size: 13px; color: var(--muted); min-width: 0; }
-	input:not([type=color]) { width: 100%; min-width: 0; min-height: 44px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--soft); padding: 0 12px; font: inherit; font-size: 16px; color: var(--ink); outline: none; }
-	input:focus-visible { border-color: var(--ink); background: var(--card); }
+	input:not([type=color]) { width: 100%; min-width: 0; min-height: 44px; --px: 1px; --frame: var(--line); border: var(--px) solid transparent; --fill: var(--soft); background: var(--pxr); padding: 0 12px; font: inherit; font-size: 16px; color: var(--ink); outline: none; }
+	input:focus-visible { --frame: var(--ink); --fill: var(--card); }
 	.swatches { display: flex; flex-wrap: wrap; gap: 8px; }
-	.swatch { width: 34px; height: 34px; border-radius: 50%; box-shadow: inset 0 0 0 1px #0000001f; position: relative; display: grid; place-items: center; cursor: pointer; }
+	.swatch { width: 34px; height: 34px; box-shadow: inset 0 0 0 1px #0000001f; position: relative; display: grid; place-items: center; cursor: pointer; }
 	.swatch[aria-pressed=true] { outline: 2px solid var(--ink); outline-offset: 2px; }
 	.custom { background: conic-gradient(#E86A58, #F5B74F, #82AC89, #4A90E2, #A38AC4, #E86A58); color: #fff; }
 	.custom input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }

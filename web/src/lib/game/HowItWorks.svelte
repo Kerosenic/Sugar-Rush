@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PixelIcon from '#lib/PixelIcon.svelte';
 	// Collapsible explanation of game mode, written with the live settings so the numbers always match.
 	// Open on the first visit; the open/closed choice is remembered per device.
 	import { BUY_STEP_MIN, gameStore, K_HOWTO } from './game.svelte.ts';
@@ -21,7 +22,7 @@
 	<h2 class="head">
 		<button type="button" aria-expanded={open} aria-controls="how-body" onclick={toggle}>
 			<span class="title">How it works</span>
-			<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class:closed={!open}><path d="m6 9 6 6 6-6"/></svg>
+			<PixelIcon name="chevron-down" size={18} class={!open ? 'closed' : ''} />
 		</button>
 	</h2>
 	{#if open}
@@ -45,8 +46,8 @@
 	.head { margin: 0; font: inherit; }
 	.head button { width: 100%; display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 0 20px; text-align: left; border-radius: var(--r-lg); }
 	.title { font-size: 20px; font-weight: 500; }
-	.head svg { margin-left: auto; flex: none; color: var(--muted); transition: transform var(--dur-fast); }
-	.head svg.closed { transform: rotate(-90deg); }
+	.head :global(svg) { margin-left: auto; flex: none; color: var(--muted); transition: transform var(--dur-fast); }
+	.head :global(svg.closed) { transform: rotate(-90deg); }
 	.head button:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
 	dl { display: grid; grid-template-columns: max-content 1fr; gap: 10px 16px; margin: 0; padding: 0 20px 20px; font-size: 14px; }
 	dt { font-weight: 600; }

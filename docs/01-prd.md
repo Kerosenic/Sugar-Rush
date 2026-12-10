@@ -1,4 +1,4 @@
-# Sugar Rush · Product and data design
+# Sugar Rush
 
 Built for personal use: **instant capture**, a **task tree with subtasks**, and a **candy jar that records completion times**.
 Single user, no login, one interface for phone and desktop, pink accent.
@@ -65,7 +65,7 @@ game_task_award   task_id PK, event_id, points_milli -- at most one current awar
 - Task details of a **main task completed today** show a **Remember forever** button; once added it reads "Remembered ✓". Subtasks cannot be added.
 - Capacity is 80. When full the button is disabled until a candy is removed. Candies shrink so all of them always fit.
 - Entries are live links: title, tier color and size follow the task. Deleting, un-completing or nesting the task removes it from the rainbow jar; otherwise it stays forever, until the user removes it.
-- Tapping a rainbow candy opens a pastel holographic **memory card**: title, tier, note, completion date, the date it was remembered, subtask progress, and **Remove from rainbow jar** (with Undo).
+- Tapping a rainbow candy opens a pastel holographic **memory card**: title, tier, note, completion date, the date it was remembered, subtask progress, **Open task** and **Remove from rainbow jar** (with Undo).
 - Rainbow candies never count toward any stats.
 
 ## Sync protocol

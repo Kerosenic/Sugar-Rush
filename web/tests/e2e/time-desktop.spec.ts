@@ -1,5 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
 
+// Logs and Done are hidden by default; these tests navigate through them
+test.beforeEach(async ({ page }) => {
+	await page.addInitScript(() => { if (localStorage.getItem('candy-nav-hidden') === null) localStorage.setItem('candy-nav-hidden', '[]'); });
+});
+
 test.beforeEach(async ({ page, isMobile }) => {
 	test.skip(isMobile, 'desktop physical keyboard and focus handling');
 	await page.goto('/');

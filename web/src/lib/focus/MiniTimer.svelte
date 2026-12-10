@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PixelIcon from '#lib/PixelIcon.svelte';
 	// Compact timer for the always-on-top Picture-in-Picture window: caption, digits, progress bar and the main controls.
 	// It reads the same store as the Time page, so both stay in sync; everything scales with the window size.
 	import { display as d } from './display.svelte.ts';
@@ -22,20 +23,20 @@
 	<div class="controls">
 		<button type="button" aria-label={d.pomodoro ? 'Reset' : 'Stop'} title={d.pomodoro ? 'Reset' : 'Stop and save'} disabled={f.idle} onclick={() => f.reset()}>
 			{#if d.pomodoro}
-				<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.5-5.8"/><path d="M4 4v4.5h4.5"/></svg>
+				<PixelIcon name="restart" />
 			{:else}
-				<svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+				<PixelIcon name="stop" />
 			{/if}
 		</button>
 		<button type="button" class="main" aria-label={t.running ? 'Pause' : 'Start'} disabled={buying} onclick={() => f.toggle()}>
 			{#if t.running}
-				<svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/></svg>
+				<PixelIcon name="pause" />
 			{:else}
-				<svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>
+				<PixelIcon name="play" />
 			{/if}
 		</button>
 		<button type="button" class:hide={!d.pomodoro} aria-hidden={!d.pomodoro} tabindex={d.pomodoro ? 0 : -1} aria-label="Skip" title="Skip to next phase" onclick={() => f.skip()}>
-			<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l8 6-8 6z"/><path d="M18 6v12"/></svg>
+			<PixelIcon name="skip" />
 		</button>
 	</div>
 </div>
@@ -46,20 +47,20 @@
 		gap: 2.5vh; background: var(--bg); color: var(--ink); user-select: none; overflow: hidden;
 	}
 	.caption { display: flex; align-items: center; gap: 6px; max-width: 100%; font-size: clamp(11px, 7vh, 15px); color: var(--muted); }
-	.caption i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+	.caption i { flex: none; width: 8px; height: 8px; clip-path: var(--notch1); background: var(--accent); }
 	.caption span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 	.digits { font-size: min(24vw, 30vh); font-weight: 300; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; line-height: 1; }
-	.bar { width: 100%; max-width: 420px; height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
+	.bar { width: 100%; max-width: 420px; height: 4px; border-radius: 0; background: var(--line); overflow: hidden; }
 	.bar span { display: block; height: 100%; background: var(--accent); transition: width .3s linear; }
 	.note { font-size: clamp(10px, 6vh, 13px); color: var(--muted); font-variant-numeric: tabular-nums; text-align: center; }
 	.controls { display: flex; align-items: center; gap: 6vw; margin-top: 1vh; }
 	button {
-		display: grid; place-items: center; width: clamp(28px, 17vh, 44px); aspect-ratio: 1; padding: 0; border: 0; border-radius: 50%;
-		background: transparent; color: var(--ink); cursor: pointer;
+		display: grid; place-items: center; width: clamp(28px, 17vh, 44px); aspect-ratio: 1; padding: 0; --px: 2px; border: var(--px) solid transparent; --fill: transparent; --frame: var(--fill);
+		background: var(--pxr); color: var(--ink); cursor: pointer;
 	}
-	button:hover:not(:disabled) { background: var(--soft); }
+	button:hover:not(:disabled) { --fill: var(--soft); }
 	button:disabled { opacity: .4; cursor: default; }
-	button svg { width: 55%; height: 55%; }
+	button :global(svg) { width: 55%; height: 55%; }
 	button.main { width: clamp(34px, 22vh, 56px); background: var(--ink); color: var(--on-ink); }
 	button.main:hover:not(:disabled) { background: var(--ink); opacity: .9; }
 	.hide { visibility: hidden; }
