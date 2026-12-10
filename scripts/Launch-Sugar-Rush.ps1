@@ -1,4 +1,4 @@
-# Starts the Sugar Rush server (if it is not already running) and opens it in an app window.
+# Starts the Sugar Rush server (if it is not already running) and opens it in the default browser.
 # Used by the desktop shortcut that scripts/Install-Sugar-Rush.ps1 creates.
 $ErrorActionPreference = 'Stop'
 
@@ -7,9 +7,7 @@ $serverDir = Join-Path $projectRoot 'server'
 $publicDir = Join-Path $projectRoot 'web\build'
 $dataRoot = Join-Path $env:LOCALAPPDATA 'Candy'
 $logPath = Join-Path $dataRoot 'server.log'
-$port = if ($env:PORT) { $env:PORT } else { '3000' }
-$appUrl = "http://127.0.0.1:$port"
-$healthUrl = "$appUrl/api/health"
+$firstPort = if ($env:PORT) { [int]$env:PORT } else { 3000 }
 
 function Show-Error([string]$message) {
 	Add-Type -AssemblyName System.Windows.Forms
@@ -17,16 +15,45 @@ function Show-Error([string]$message) {
 	exit 1
 }
 
-function Test-Endpoint([string]$url) {
+# True when the port serves the Sugar Rush web app (not just the API, e.g. a dev server without a build)
+function Test-SugarRush([int]$port) {
 	try {
-		$response = Invoke-WebRequest -UseBasicParsing -Uri $url -TimeoutSec 2
-		return $response.StatusCode -eq 200
+		$response = Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:$port/" -TimeoutSec 2
+		return $response.StatusCode -eq 200 -and $response.Content -match '<!doctype html' -and $response.Content -match 'manifest.webmanifest'
 	} catch {
 		return $false
 	}
 }
 
-if (-not (Test-Endpoint $healthUrl)) {
+function Test-PortInUse([int]$port) {
+	$client = New-Object System.Net.Sockets.TcpClient
+	try {
+		$client.Connect('127.0.0.1', $port)
+		return $true
+	} catch {
+		return $false
+	} finally {
+		$client.Close()
+	}
+}
+
+# Reuse a running Sugar Rush, otherwise take the first free port
+$port = $null
+$freePort = $null
+for ($candidate = $firstPort; $candidate -lt $firstPort + 10; $candidate++) {
+	if (Test-SugarRush $candidate) {
+		$port = $candidate
+		break
+	}
+	if ($null -eq $freePort -and -not (Test-PortInUse $candidate)) {
+		$freePort = $candidate
+	}
+}
+
+if ($null -eq $port) {
+	if ($null -eq $freePort) {
+		Show-Error "Ports $firstPort to $($firstPort + 9) are all in use. Close other programs using them and try again."
+	}
 	if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
 		Show-Error 'Node.js was not found. Install Node 24 from https://nodejs.org and run Install-Windows.cmd again.'
 	}
@@ -34,10 +61,11 @@ if (-not (Test-Endpoint $healthUrl)) {
 		Show-Error 'Sugar Rush is not built yet. Double-click Install-Windows.cmd in the Sugar Rush folder first.'
 	}
 
+	$port = $freePort
 	New-Item -ItemType Directory -Force -Path $dataRoot | Out-Null
 	$env:NODE_ENV = 'production'
 	$env:HOST = '127.0.0.1'
-	$env:PORT = $port
+	$env:PORT = "$port"
 	$env:CANDY_DB = Join-Path $dataRoot 'candy.db'
 	$env:CANDY_PUBLIC = $publicDir
 	if (-not $env:TZ_APP) {
@@ -49,16 +77,16 @@ if (-not (Test-Endpoint $healthUrl)) {
 
 	$ready = $false
 	for ($attempt = 0; $attempt -lt 60; $attempt++) {
-		if (Test-Endpoint $healthUrl) {
+		if (Test-SugarRush $port) {
 			$ready = $true
 			break
 		}
 		Start-Sleep -Milliseconds 500
 	}
 	if (-not $ready) {
-		Show-Error "Sugar Rush did not start. Check whether port $port is free. Log: $logPath"
+		Show-Error "Sugar Rush did not start on port $port. Log: $logPath"
 	}
 }
 
 # Open in the default browser
-Start-Process $appUrl
+Start-Process "http://127.0.0.1:$port"

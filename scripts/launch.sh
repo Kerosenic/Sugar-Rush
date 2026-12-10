@@ -1,12 +1,10 @@
 #!/usr/bin/env bash
-# Starts the Sugar Rush server (if it is not already running) and opens it in an app window.
+# Starts the Sugar Rush server (if it is not already running) and opens it in the default browser.
 # Used by the desktop shortcut that scripts/install.sh creates on macOS and Linux.
 set -euo pipefail
 
 project_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
-port="${PORT:-3000}"
-app_url="http://127.0.0.1:${port}"
-health_url="${app_url}/api/health"
+first_port="${PORT:-3000}"
 
 if [ "$(uname -s)" = "Darwin" ]; then
 	data_root="${HOME}/Library/Application Support/Sugar Rush"
@@ -32,18 +30,35 @@ fail() {
 	exit 1
 }
 
-healthy() {
-	if command -v curl >/dev/null 2>&1; then
-		curl -fsS --max-time 2 "$health_url" >/dev/null 2>&1
-	else
-		node -e "fetch(process.argv[1]).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" "$health_url" >/dev/null 2>&1
-	fi
+command -v node >/dev/null 2>&1 || fail 'Node.js was not found. Install Node 24 from https://nodejs.org and run scripts/install.sh again.'
+
+# True when the port serves the Sugar Rush web app (not just the API, e.g. a dev server without a build)
+is_sugar_rush() {
+	node -e "fetch('http://127.0.0.1:'+process.argv[1]+'/',{signal:AbortSignal.timeout(2000)}).then(r=>r.text().then(t=>process.exit(r.ok&&/<!doctype html/i.test(t)&&t.includes('manifest.webmanifest')?0:1))).catch(()=>process.exit(1))" "$1" >/dev/null 2>&1
 }
 
-if ! healthy; then
-	command -v node >/dev/null 2>&1 || fail 'Node.js was not found. Install Node 24 from https://nodejs.org and run scripts/install.sh again.'
+port_in_use() {
+	node -e "const s=require('net').connect(+process.argv[1],'127.0.0.1');s.on('connect',()=>process.exit(0));s.on('error',()=>process.exit(1));setTimeout(()=>process.exit(1),2000)" "$1" >/dev/null 2>&1
+}
+
+# Reuse a running Sugar Rush, otherwise take the first free port
+port=''
+free_port=''
+for candidate in $(seq "$first_port" $((first_port + 9))); do
+	if is_sugar_rush "$candidate"; then
+		port="$candidate"
+		break
+	fi
+	if [ -z "$free_port" ] && ! port_in_use "$candidate"; then
+		free_port="$candidate"
+	fi
+done
+
+if [ -z "$port" ]; then
+	[ -n "$free_port" ] || fail "Ports ${first_port} to $((first_port + 9)) are all in use. Close other programs using them and try again."
 	[ -f "${project_root}/web/build/index.html" ] || fail 'Sugar Rush is not built yet. Run: bash scripts/install.sh'
 
+	port="$free_port"
 	mkdir -p "$data_root"
 	tz_app="${TZ_APP:-$(node -p 'Intl.DateTimeFormat().resolvedOptions().timeZone')}"
 	(
@@ -55,14 +70,15 @@ if ! healthy; then
 
 	ready=0
 	for _ in $(seq 1 60); do
-		if healthy; then
+		if is_sugar_rush "$port"; then
 			ready=1
 			break
 		fi
 		sleep 0.5
 	done
-	[ "$ready" = 1 ] || fail "Sugar Rush did not start. Check whether port ${port} is free. Log: ${log_path}"
+	[ "$ready" = 1 ] || fail "Sugar Rush did not start on port ${port}. Log: ${log_path}"
 fi
+app_url="http://127.0.0.1:${port}"
 
 # Open in the default browser
 if [ "$(uname -s)" = "Darwin" ]; then
