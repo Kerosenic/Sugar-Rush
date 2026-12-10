@@ -97,6 +97,16 @@ On NixOS, point Playwright at the system Chromium with `CANDY_CHROMIUM_BIN=$(com
 - The UI lives in [`web/src/`](web/src/); [`app.css`](web/src/app.css) defines the global colors.
 - Tasks, sync, the time log and game logic live in [`server/src/`](server/src/).
 
+## Roadmap
+
+Planned for future updates:
+
+- **Auto-logging synced with the timer**: focus and break sessions fill in the time log on their own, with no manual entry.
+- **Distraction blocking**: block chosen websites or apps, or give them daily time limits.
+- **Website activity insights**: collect data on the websites you visit and how long you spend on them, to see where your time goes.
+- **Embedded playlists**: play your focus music right inside the app.
+- **Pixel-game UI**: a new square-edged, retro pixel-art look.
+
 ## Contributing
 
 Sugar Rush is free and open source. Issues, ideas and pull requests are welcome. Fork it, make it your own, and share what you build.
@@ -104,6 +114,8 @@ Sugar Rush is free and open source. Issues, ideas and pull requests are welcome.
 ## Credits
 
 Sugar Rush started as a fork of **Candy** by [lanbinleo](https://github.com/lanbinleo) and has grown into its own project with the time economy, game mode and more. Thanks to the original author for the foundation.
+
+The focus timer is based on the [Pomodoro Technique®](https://www.pomodorotechnique.com/), created by Francesco Cirillo. Pomodoro and Pomodoro Technique are registered trademarks of Francesco Cirillo; Sugar Rush is not affiliated with or endorsed by him.
 
 ## License
 
