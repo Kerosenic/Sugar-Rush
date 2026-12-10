@@ -25,8 +25,8 @@
 
 	const W = 240;
 	const H = 300;
-	// Jar capacity as a total candy area budget (about 80 plain main-task candies), so small subtask candies take less room
-	const AREA_BUDGET = 80 * Math.PI * 8.5 ** 2;
+	// Jar capacity as a total candy area budget (sized for 80 original-size main-task candies), so small subtask candies take less room
+	const AREA_BUDGET = 80 * Math.PI * 8.5 ** 2; // jar volume is fixed, so it now holds ~35 plain main-task candies
 
 	/** Blend a #rgb / #rrggbb color toward white; other formats pass through unchanged */
 	const lighten = (color: string, amount = 0.5) => {
@@ -41,8 +41,9 @@
 		return c?.sub ? lighten(base) : base;
 	};
 
-	/** Main candies grow with their subtask count; subtask candies are small */
-	const baseRadius = (c: Candy) => (c.sub ? 5 : 8.5 + Math.min(c.subs, 5) * 1.7);
+	/** Main candies grow with their subtask count; subtask candies are small. All sizes are 1.5x the original */
+	const SIZE = 1.5;
+	const baseRadius = (c: Candy) => SIZE * (c.sub ? 5 : 8.5 + Math.min(c.subs, 5) * 1.7);
 	const areaOf = (list: Candy[]) => list.reduce((a, c) => a + Math.PI * baseRadius(c) ** 2, 0);
 
 	/** Newest candies first, until the jar's area budget is used up */
@@ -93,15 +94,14 @@
 
 	const RAINBOW = ['#ffb3c7', '#ffd6a5', '#fdffb6', '#caffbf', '#9bf6ff', '#a0c4ff', '#bdb2ff', '#ffc6ff'];
 
-	// The jar's glass, outline and hover colors follow the light/dark theme (taken from the CSS variables in app.css)
-	const ink = { glass: '#f7f8f9', line: '#e8eaed', lid: '#ffb3d9', hover: '#1d1f22', shine: 'rgba(255,255,255,.75)' };
+	// The jar's glass and outline colors follow the light/dark theme (taken from the CSS variables in app.css)
+	const ink = { glass: '#f7f8f9', line: '#e8eaed', lid: '#ffb3d9', shine: 'rgba(255,255,255,.75)' };
 	function readInk() {
 		const css = getComputedStyle(document.documentElement);
 		const v = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback;
 		ink.glass = v('--jar-glass', ink.glass);
 		ink.line = v('--jar-line', ink.line);
 		ink.lid = v('--pink', ink.lid);
-		ink.hover = v('--ink', ink.hover);
 		ink.shine = document.documentElement.dataset.theme === 'dark' ? 'rgba(255,255,255,.14)' : 'rgba(255,255,255,.75)';
 	}
 
@@ -300,7 +300,7 @@
 				if (b.isStatic) continue;
 				const c = bodies.get(b.id);
 				const r = (b as Matter.Body & { circleRadius: number }).circleRadius;
-				const sp = candySprite(r, hovered && c?.id === hovered ? ink.hover : colorOf(c), !c?.sub);
+				const sp = candySprite(r, colorOf(c), !c?.sub);
 				ctx.drawImage(sp, Math.round(b.position.x / PX - sp.width / 2), Math.round(b.position.y / PX - sp.height / 2));
 			}
 			ctx.restore();

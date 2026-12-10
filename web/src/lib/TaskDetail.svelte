@@ -47,7 +47,7 @@
 	function setStatus(v: string) {
 		if (v === t.status) return;
 		if (v === 'done') {
-			toast.show(t.parent_id ? 'Completed' : 'Added to the candy jar 🍬', store.complete(id));
+			toast.show(t.parent_id ? 'Completed' : 'Added to the candy jar', store.complete(id));
 			return;
 		}
 		store.edit(id, { status: v as never, completed_at: null });

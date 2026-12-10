@@ -41,7 +41,7 @@
 	}
 
 	function check() {
-		if (isTop && !done) toast.show('Added to the candy jar 🍬', store.complete(id));
+		if (isTop && !done) toast.show('Added to the candy jar', store.complete(id));
 		else store.toggle(id);
 	}
 

@@ -64,7 +64,7 @@
 	</header>
 
 	<div class="quick">
-		<input data-testid="quick-add" placeholder="Note something down…" bind:value={text} onkeydown={(e) => e.key === 'Enter' && !e.isComposing && add()} />
+		<input data-testid="quick-add" placeholder="Add a task…" bind:value={text} onkeydown={(e) => e.key === 'Enter' && !e.isComposing && add()} />
 		<button class="add-btn" data-testid="quick-submit" disabled={!text.trim()} onclick={add} aria-label="Add">
 			<PixelIcon name="plus" size={22} />
 		</button>
