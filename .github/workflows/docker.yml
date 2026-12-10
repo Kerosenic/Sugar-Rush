@@ -13,20 +13,11 @@ jobs:
         with:
           persist-credentials: false
       - name: Install Sugar Rush with Docker
-        env:
-          CANDY_INSECURE_COOKIE: '1'
         run: |
-          password=$(openssl rand -hex 16)
-          echo "::add-mask::$password"
-          printf '%s\n' "$password" "$password" | bash scripts/setup.sh
+          bash scripts/setup.sh
           curl --fail --silent --show-error http://127.0.0.1:3000/api/health | jq -e '.ok == true'
           curl --fail --silent --show-error http://127.0.0.1:3000/ | grep -qi '<!doctype html>'
-          jq -n --arg password "$password" '{password: $password}' |
-            curl --fail --silent --show-error --cookie-jar "$RUNNER_TEMP/sugar-rush.cookies" \
-              -H 'Origin: http://127.0.0.1:3000' -H 'Content-Type: application/json' \
-              --data-binary @- http://127.0.0.1:3000/api/auth/login
-          curl --fail --silent --show-error --cookie "$RUNNER_TEMP/sugar-rush.cookies" \
-            http://127.0.0.1:3000/api/tasks | jq -e '.tasks == []'
+          curl --fail --silent --show-error http://127.0.0.1:3000/api/tasks | jq -e '.tasks == []'
       - name: Show container diagnostics
         if: failure()
         run: docker compose logs --no-color

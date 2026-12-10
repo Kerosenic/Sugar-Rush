@@ -25,7 +25,6 @@ ENV NODE_ENV=production \
 COPY --from=deps /app/node_modules ./node_modules
 COPY server/package.json ./
 COPY server/src ./src
-COPY server/scripts/hash-password.ts ./scripts/hash-password.ts
 COPY --from=web /app/build ./public
 
 RUN mkdir -p /data && chown -R node:node /data /app
