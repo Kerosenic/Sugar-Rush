@@ -81,7 +81,7 @@
 	const when = (e: LedgerEvent) => `${e.date.slice(5)} ${String(Math.floor(e.minute / 60)).padStart(2, '0')}:${String(e.minute % 60).padStart(2, '0')}`;
 </script>
 
-<svelte:head><title>Game · Candy</title></svelte:head>
+<svelte:head><title>Game · Sugar Rush</title></svelte:head>
 
 <div class="stack page">
 	<header><h1 class="h1">Game</h1></header>

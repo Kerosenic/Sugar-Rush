@@ -240,7 +240,7 @@
 	}
 </script>
 
-<svelte:head><title>Logs · Candy</title></svelte:head>
+<svelte:head><title>Logs · Sugar Rush</title></svelte:head>
 <svelte:window onkeydown={shortcut}/>
 <div class="stack page journal">
 	<header class="page-head">

@@ -1,41 +1,89 @@
-# Candy
+# Sugar Rush
 
-Candy is a self-hostable single-user to-do list. Jot down a task, break it into subtasks, and every completed top-level task drops a candy into the jar. Phone and computer share one list, and offline changes sync once the network is back.
+Sugar Rush is a free, open-source, self-hosted to-do list and time tracker with an optional **time economy**: finish tasks and focus to earn points, then spend those points on guilt-free break time. It runs on your own machine or server, works offline, and syncs between your phone and computer.
 
-## Deployment
+Every task you finish drops a candy into a physics-driven jar, so your progress for the day is something you can actually see pile up.
 
-Run this on a server with Git, Docker and Docker Compose v2.
+## Features
+
+### Tasks
+- **Instant capture**: type a task and press Enter. Tab indents it into a subtask, Shift+Tab outdents. Subtasks nest as deep as you like.
+- **Tiers and flags** you name and color yourself. Type `T2 Review chemistry` to file a task under tier 2 straight from the quick-add bar.
+- **Repeat for all days**: mark a task to come back every morning.
+- **Hidden tasks** and a one-tap subtask collapse keep the list tidy.
+
+### Candy jar
+- Finishing a task drops a candy into **today's jar** (color = tier, size = number of subtasks). The jar starts fresh each day.
+- The **rainbow jar** is for keepsakes: tap a candy from today and choose *Remember forever* to keep a task you're proud of.
+- Today/this-week counts, streaks, a completion heatmap, a timeline, and a separate **Done** log with search and filters.
+
+### Time log and focus timer
+- Log your day in back-to-back stretches by category, and review each one for happiness, meaning, people, places and tags. Stretches you'd rather not log can be marked *Skipped*.
+- A **pomodoro timer** (focus / short break / long break) and a **stopwatch** with Work/Break modes.
+- A **floating mini timer** that stays on top of other windows (Document Picture-in-Picture on Chrome/Edge, video Picture-in-Picture on Safari/iOS).
+
+### Game mode: the time economy (on/off)
+Game mode is **off by default**. Switch it on or off at any time in **Settings → Game mode**. When it's on, a **Game** tab with your points balance appears in the navigation.
+
+- **Earn points**
+  - Finishing a top-level task pays its tier's value (set on the Game page), a per-task override, or a default of 10.
+  - Each checked subtask pays a bonus (default 5).
+  - Focus time and stopwatch work pay 0.2 points per minute, ticking up live.
+- **Spend points on free time**: buy break time at 1 point per minute (all rates are adjustable). Long breaks and Break-mode stopwatch runs use up bought time as they run; a short break right after a full focus session is free.
+- **When bought time runs out**, the break pauses with a gentle chime and offers to buy more or go back to work.
+- **Fair bookkeeping**: unchecking or undoing a task takes its points back, and every change is recorded in an append-only ledger you can review on the Game page.
+- Turn it off and Sugar Rush is a plain to-do list and time log again. Your points and history are kept for when you turn it back on.
+
+### Everywhere, even offline
+- One layout for phones (bottom bar and sheets), one for desktop (sidebar and dialogs). Light, dark or follow-system theme.
+- Installable as a PWA. Changes made offline are queued and synced once the network is back.
+- Full **JSON backup and restore** from the Settings page, including the time log and game data, with a preview before anything is replaced.
+
+## Getting started
+
+### Docker (recommended)
+
+You need Git, Docker and Docker Compose v2.
 
 ```bash
-git clone https://github.com/lanbinleo/Candy.git
-cd Candy
+git clone https://github.com/Kerosenic/Sugar-Rush.git
+cd Sugar-Rush
 bash scripts/setup.sh
 ```
 
-The script builds the image and starts the service on `127.0.0.1:3000`. There is no login: anyone who can reach the port can read and write the list, so keep it on the loopback. To reach it from a phone or another device, set up an HTTPS reverse proxy as described in the [deployment runbook](docs/02-runbook.md). Timezone, port and other settings are covered in [`.env.example`](.env.example).
+This builds the image and starts Sugar Rush on `http://127.0.0.1:3000`. Data is stored in SQLite inside a Docker named volume.
 
-SQLite lives in a Docker named volume. The Settings page exports JSON backups and previews a restore. v2 holds tasks and the time log; v1 restores tasks only.
+Copy [`.env.example`](.env.example) to `.env` to change the port or the timezone (`TZ_APP`, which decides when a new day starts for the jar, streaks and the time log), then run `docker compose up -d --wait`.
 
-The time log records in 10-minute stretches back to back, and each day can be reviewed for happiness, people and places. Stretches you forgot or would rather not log can be marked Skipped and stay out of the stats. Settings adjusts the entry step size, the sleep window and the time categories, and switches between light, dark or follow-system. Recently viewed days and summaries can be reread offline; writing needs the network. Reloading the page keeps the selected date and review range. External timetables can plug in through the [batch entry API](docs/03-api.md).
+### Windows, without Docker
 
-## Make it yours with your own AI
+With Node 24 and pnpm installed, run [`scripts/Launch-Sugar-Rush.ps1`](scripts/Launch-Sugar-Rush.ps1) in PowerShell. It starts the API and the web app and keeps the database in your local app data folder.
 
-Fork this repository and open your copy in whichever AI coding tool you use. The prompt below is a fine place to start.
+### Security note
 
-> This is my Candy to-do app. Read the README and `docs/01-prd.md` first, then change the UI accent color to the one I name. Keep task syncing and the existing data intact, then run the relevant checks.
+Sugar Rush has **no login**: anyone who can reach the port can read and change your data. Keep it bound to `127.0.0.1` (the default). To use it from your phone, put it behind an HTTPS reverse proxy with authentication, `tailscale serve`, or a VPN. See the [deployment runbook](docs/02-runbook.md).
 
-- The UI and palette live in [`web/src/`](web/src/); [`app.css`](web/src/app.css) defines the global colors.
-- Tasks, syncing and data logic live in [`server/src/`](server/src/); the design notes are in [product and data model](docs/01-prd.md).
-- If an AI needs to work with a deployed list, point it at the [Candy API](docs/03-api.md). There is no token or login; any client that can reach the host can read, write and import.
-- Customizing only needs a copy of the repository. Keep your database and backups private. Candy itself needs no AI account or model API key.
+## Documentation
 
-## Development checks
+- [Product and data design](docs/01-prd.md): how every feature behaves, including the full game mode rules.
+- [Deployment runbook](docs/02-runbook.md): HTTPS, updates, diagnostics and backups.
+- [API reference](docs/03-api.md): plug in scripts, timetables or AI agents to read and write tasks and time entries.
 
-Source development uses Node 24 and pnpm 11. Install the dependencies, then run the build, type checks and tests.
+## Development
+
+The stack is a Svelte static SPA plus a Node 24 + Hono server using `node:sqlite`, shipped as a single Docker image. You need Node 24 and pnpm 11.
 
 ```bash
 pnpm --dir server install --frozen-lockfile
 pnpm --dir web install --frozen-lockfile
+
+pnpm --dir server dev    # API on :3000
+pnpm --dir web dev       # web on :5173, proxies /api
+```
+
+Checks and tests:
+
+```bash
 pnpm --dir server check
 pnpm --dir server test
 pnpm --dir web check
@@ -44,4 +92,19 @@ pnpm --dir web exec playwright install chromium
 pnpm --dir web test:e2e
 ```
 
-On NixOS, point at the system Chromium with `CANDY_CHROMIUM_BIN=$(command -v chromium)`.
+On NixOS, point Playwright at the system Chromium with `CANDY_CHROMIUM_BIN=$(command -v chromium)`.
+
+- The UI lives in [`web/src/`](web/src/); [`app.css`](web/src/app.css) defines the global colors.
+- Tasks, sync, the time log and game logic live in [`server/src/`](server/src/).
+
+## Contributing
+
+Sugar Rush is free and open source. Issues, ideas and pull requests are welcome. Fork it, make it your own, and share what you build.
+
+## Credits
+
+Sugar Rush started as a fork of **Candy** by [lanbinleo](https://github.com/lanbinleo) and has grown into its own project with the time economy, game mode and more. Thanks to the original author for the foundation.
+
+## License
+
+[MIT](LICENSE)

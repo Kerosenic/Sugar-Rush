@@ -4,7 +4,7 @@ test('focus: create a tier, run the stopwatch past a minute, stop, and see the t
 	await page.clock.install();
 	await page.goto('/time');
 	await expect(page.getByRole('heading', { name: 'Time' })).toBeVisible();
-	await expect(page).toHaveTitle('Time · Candy');
+	await expect(page).toHaveTitle('Time · Sugar Rush');
 
 	const name = 'Deep ' + info.project.name;
 	await page.getByRole('button', { name: 'New tier' }).click();

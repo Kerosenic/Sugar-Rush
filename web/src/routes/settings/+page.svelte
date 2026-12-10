@@ -33,7 +33,7 @@
 			const data = await api.exportBackup();
 			const a = document.createElement('a');
 			a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
-			a.download = `candy-backup-${new Date().toISOString().slice(0, 10)}.json`;
+			a.download = `sugar-rush-backup-${new Date().toISOString().slice(0, 10)}.json`;
 			a.click();
 			URL.revokeObjectURL(a.href);
 			msg = 'Exported';

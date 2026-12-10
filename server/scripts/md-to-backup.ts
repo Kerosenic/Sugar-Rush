@@ -1,4 +1,4 @@
-// Converts an Obsidian TODO LIST.md into a Candy backup JSON:
+// Converts an Obsidian TODO LIST.md into a Sugar Rush backup JSON:
 //   node scripts/md-to-backup.ts "TODO LIST.md" [done-at.json] > backup.json
 // The second argument is optional: { "<task path>": "<ISO time>" }, usually reconstructed from git history (see README).
 // The input file is only read; afterwards use the Settings page "Choose backup file" to preview and then import

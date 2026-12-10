@@ -10,7 +10,7 @@
 		const s = Math.ceil(f.bankLeftMs / 1000);
 		return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 	});
-	const note = $derived(buying ? 'Out of free time, buy more in Candy'
+	const note = $derived(buying ? 'Out of free time, buy more in Sugar Rush'
 		: f.paidKind ? (f.inFree ? 'Free break' : `Free time left ${bankLeft}`) : '');
 </script>
 

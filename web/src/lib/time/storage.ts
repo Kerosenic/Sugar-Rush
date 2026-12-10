@@ -17,7 +17,7 @@ const SIGNAL = 'journal-change-v1';
 export const capturePrefix = 'candy-capture:';
 const SESSION = 'journal-session-v1';
 const LIMIT = 24;
-// localStorage uses UTF-16. Keep room for Candy's offline task queue.
+// localStorage uses UTF-16. Keep room for Sugar Rush's offline task queue.
 const CHAR_BUDGET = 512 * 1024;
 const pending = new Map<string, symbol>();
 export const dayKey = (date: string, from: string) => PREFIX + from + '/' + date;

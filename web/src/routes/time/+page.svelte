@@ -54,7 +54,7 @@
 	const filled = $derived(t.mode === 'long' ? dots : t.cycle % f.settings.long_every);
 </script>
 
-<svelte:head><title>Time · Candy</title></svelte:head>
+<svelte:head><title>Time · Sugar Rush</title></svelte:head>
 
 <div class="time page">
 	<header class="head">

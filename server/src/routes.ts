@@ -135,7 +135,7 @@ export function routes(db: DatabaseSync) {
 	// -- Full backup (includes soft-deleted rows, so every client syncs consistently after a restore)
 	r.get('/export', (c) => {
 		const rows = db.prepare('SELECT * FROM task ORDER BY created_at').all() as unknown as TaskRow[];
-		c.header('Content-Disposition', 'attachment; filename="candy-backup.json"');
+		c.header('Content-Disposition', 'attachment; filename="sugar-rush-backup.json"');
 		return c.json({ version: 3, exported_at: nowISO(), tasks: rows.map(toTask), time: exportTime(db), taxonomy: listTaxonomy(db), focus: exportFocus(db), game: exportGame(db), favorites: listFavorites(db) });
 	});
 

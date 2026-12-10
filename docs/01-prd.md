@@ -1,4 +1,4 @@
-# Candy · Product and data design
+# Sugar Rush · Product and data design
 
 Built for personal use: **instant capture**, a **task tree with subtasks**, and a **candy jar that records completion times**.
 Single user, no login, one interface for phone and desktop, pink accent.

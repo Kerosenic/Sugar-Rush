@@ -7,10 +7,10 @@ import { openDb } from './db.ts';
 const db = openDb(DB_PATH);
 const app = createApp(db);
 
-console.warn('[warn] Candy has no login: every API route is public. Bind to 127.0.0.1 or put an authenticating proxy in front.');
+console.warn('[warn] Sugar Rush has no login: every API route is public. Bind to 127.0.0.1 or put an authenticating proxy in front.');
 
 serve({ fetch: app.fetch, hostname: HOST, port: PORT }, (info) => {
-	console.log(`[candy] listening on http://${info.address}:${info.port}  db=${DB_PATH}`);
+	console.log(`[sugar-rush] listening on http://${info.address}:${info.port}  db=${DB_PATH}`);
 });
 
 const shutdown = () => {

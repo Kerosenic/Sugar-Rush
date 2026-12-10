@@ -33,7 +33,7 @@ for ($attempt = 0; $attempt -lt 60; $attempt++) {
 	Start-Sleep -Seconds 1
 }
 if (-not $apiReady) {
-	throw "Candy API did not start. Check whether port 3000 is available."
+	throw "Sugar Rush API did not start. Check whether port 3000 is available."
 }
 
 if (-not (Test-Endpoint $webUrl)) {
@@ -49,7 +49,7 @@ for ($attempt = 0; $attempt -lt 60; $attempt++) {
 	Start-Sleep -Seconds 1
 }
 if (-not $webReady) {
-	throw "Candy web app did not start. Check whether port 5173 is available."
+	throw "Sugar Rush web app did not start. Check whether port 5173 is available."
 }
 
 Start-Process $webUrl

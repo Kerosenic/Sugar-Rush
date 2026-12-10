@@ -1,4 +1,4 @@
-// Candy service worker: caches only the app shell and static assets so the app opens offline; /api is never touched (data caching belongs to the frontend store)
+// Sugar Rush service worker: caches only the app shell and static assets so the app opens offline; /api is never touched (data caching belongs to the frontend store)
 const VERSION = 'candy-shell-__BUILD_ID__';
 
 // Precache on install: the shell plus the build manifest (all route chunks), so offline page switches need no network fetch for JS

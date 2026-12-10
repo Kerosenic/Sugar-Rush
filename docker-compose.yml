@@ -1,8 +1,8 @@
 services:
-  candy:
+  sugar-rush:
     build: .
-    image: candy:latest
-    container_name: candy
+    image: sugar-rush:latest
+    container_name: sugar-rush
     restart: unless-stopped
     ports:
       # Bound to the loopback by default; external access goes through a reverse proxy or tailscale serve (change ${BIND:-127.0.0.1} to expose directly)

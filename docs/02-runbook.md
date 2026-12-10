@@ -1,18 +1,18 @@
-# Candy deployment runbook
+# Sugar Rush deployment runbook
 
-Candy's frontend and API run in the same container, and SQLite lives at `/data/candy.db` on the `candy-data` named volume. For a first install, run `bash scripts/setup.sh` from the repository root.
+Sugar Rush's frontend and API run in the same container, and SQLite lives at `/data/candy.db` on the `candy-data` named volume. For a first install, run `bash scripts/setup.sh` from the repository root.
 
 ## HTTPS access
 
 Point your domain at the server, terminate TLS on the reverse proxy, and forward to `http://127.0.0.1:3000`. The proxy must preserve the request `Host` and set `X-Forwarded-Proto: https`. The backend uses them to verify where browser write requests come from. A Caddy Server example:
 
 ```caddyfile
-candy.example.com {
+sugar-rush.example.com {
 	reverse_proxy 127.0.0.1:3000
 }
 ```
 
-Keep `CANDY_INSECURE_COOKIE=0` so Secure cookies stay on. Only set `CANDY_TRUST_PROXY=1` when Candy's entry point is controlled by a trusted reverse proxy that overwrites any forwarding headers the client sends. Candy's pages get their CSP from the build output, so the proxy should not add its own CSP response header.
+Keep `CANDY_INSECURE_COOKIE=0` so Secure cookies stay on. Only set `CANDY_TRUST_PROXY=1` when Sugar Rush's entry point is controlled by a trusted reverse proxy that overwrites any forwarding headers the client sends. Sugar Rush's pages get their CSP from the build output, so the proxy should not add its own CSP response header.
 
 ## Updating and diagnostics
 
@@ -23,11 +23,11 @@ docker compose ps
 curl -fsS http://127.0.0.1:3000/api/health
 ```
 
-After editing `.env`, run `docker compose up -d --wait`. If you change `PORT`, update the host port in the reverse proxy and the health-check URL too. `docker compose logs candy` shows the startup log.
+After editing `.env`, run `docker compose up -d --wait`. If you change `PORT`, update the host port in the reverse proxy and the health-check URL too. `docker compose logs sugar-rush` shows the startup log.
 
 ## No login
 
-Candy has no password and no session. Every API route is public, so the only access control is network reach: keep `BIND=127.0.0.1` (the default) and reach the app through an HTTPS reverse proxy, `tailscale serve`, or a VPN. Never expose the port directly.
+Sugar Rush has no password and no session. Every API route is public, so the only access control is network reach: keep `BIND=127.0.0.1` (the default) and reach the app through an HTTPS reverse proxy, `tailscale serve`, or a VPN. Never expose the port directly.
 
 The startup log repeats this warning. `CANDY_PASSWORD_HASH`, `CANDY_AGENT_TOKEN`, `CANDY_AUTH`, `CANDY_INSECURE_COOKIE` and `CANDY_TRUST_PROXY` are gone; leftover lines in an old `.env` are ignored and can be deleted.
 

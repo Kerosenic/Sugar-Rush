@@ -1,9 +1,9 @@
-# Candy API (Agent edition)
+# Sugar Rush API (Agent edition)
 
 Interface notes for automation Agents that read and write the to-do list. The browser UI uses the same API.
 
-- **Base URL**: `https://candy.example.com/api`, using your own deployment domain
-- **Auth**: none. Candy has no login, so every endpoint is open to anyone who can reach the host. No header or cookie is needed; there is no 401.
+- **Base URL**: `https://sugar-rush.example.com/api`, using your own deployment domain
+- **Auth**: none. Sugar Rush has no login, so every endpoint is open to anyone who can reach the host. No header or cookie is needed; there is no 401.
 - **Data format**: requests and responses are JSON (UTF-8)
 - **Time**: ISO 8601 UTC, e.g. `2026-01-01T10:15:00.000Z`. "Today / this week / streak" are computed in `TZ_APP`, which defaults to `Asia/Shanghai`.
 - **Request body limit**: 1 MB
@@ -283,18 +283,18 @@ Uniform envelope:
 ### curl
 
 ```bash
-export CANDY_API='https://candy.example.com/api'   # your own deployment address
+export SUGAR_RUSH_API='https://sugar-rush.example.com/api'   # your own deployment address
 
 # Create one
-curl -s -X POST "$CANDY_API/tasks" \
+curl -s -X POST "$SUGAR_RUSH_API/tasks" \
   -H 'Content-Type: application/json' \
   -d '{"title":"T2 Review chemistry","source":"my-agent"}'
 
 # List today's to-dos
-curl -s "$CANDY_API/tasks?status=todo&parent_id=null" \
+curl -s "$SUGAR_RUSH_API/tasks?status=todo&parent_id=null" \
 
 # Check one off
-curl -s -X PATCH "$CANDY_API/tasks/<id>" \
+curl -s -X PATCH "$SUGAR_RUSH_API/tasks/<id>" \
   -H 'Content-Type: application/json' \
   -d '{"status":"done"}'
 ```
@@ -304,7 +304,7 @@ curl -s -X PATCH "$CANDY_API/tasks/<id>" \
 ```python
 import os, requests
 
-API = os.environ["CANDY_API"]
+API = os.environ["SUGAR_RUSH_API"]
 H = {}   # no auth: no token or cookie needed
 
 def upsert_from_mail(msg_id: str, title: str, note: str = "") -> dict:

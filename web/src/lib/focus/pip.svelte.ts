@@ -61,7 +61,7 @@ class Pip {
 	private async openDocument() {
 		const win = await docPip()!.requestWindow({ width: 300, height: 190 });
 		const doc = win.document;
-		doc.title = 'Candy timer';
+		doc.title = 'Sugar Rush timer';
 		copyStyles(doc);
 		doc.body.style.margin = '0';
 		const app = mount(MiniTimer, { target: doc.body });
