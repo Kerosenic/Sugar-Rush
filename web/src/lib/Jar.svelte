@@ -94,7 +94,7 @@
 	const RAINBOW = ['#ffb3c7', '#ffd6a5', '#fdffb6', '#caffbf', '#9bf6ff', '#a0c4ff', '#bdb2ff', '#ffc6ff'];
 
 	// The jar's glass, outline and hover colors follow the light/dark theme (taken from the CSS variables in app.css)
-	const ink = { glass: '#f7f8f9', line: '#e8eaed', lid: '#ffb3d9', hover: '#1d1f22' };
+	const ink = { glass: '#f7f8f9', line: '#e8eaed', lid: '#ffb3d9', hover: '#1d1f22', shine: 'rgba(255,255,255,.75)' };
 	function readInk() {
 		const css = getComputedStyle(document.documentElement);
 		const v = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback;
@@ -102,47 +102,160 @@
 		ink.line = v('--jar-line', ink.line);
 		ink.lid = v('--pink', ink.lid);
 		ink.hover = v('--ink', ink.hover);
+		ink.shine = document.documentElement.dataset.theme === 'dark' ? 'rgba(255,255,255,.14)' : 'rgba(255,255,255,.75)';
 	}
 
+	// Pixel-art rendering: the canvas holds a low-res grid (one pixel = PX world units) that CSS scales up with
+	// image-rendering: pixelated. Physics and hit-testing stay in world units; only drawing snaps to the grid.
+	const PX = 2;
+	const LW = W / PX;
+	const LH = H / PX;
+	const px = (v: number) => Math.round(v / PX);
+
+	/** A rect with stepped, pixel-circle corners (rt top / rb bottom radius, in pixels). Fills it, or adds it to the current path for clipping */
+	function block(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, rt: number, rb: number, asPath = false) {
+		for (let row = 0; row < h; row++) {
+			let inset = 0;
+			if (row < rt) inset = rt - Math.round(Math.sqrt(rt * rt - (rt - row - 0.5) ** 2));
+			else if (row >= h - rb) inset = rb - Math.round(Math.sqrt(rb * rb - (row - (h - rb) + 0.5) ** 2));
+			if (asPath) ctx.rect(x + inset, y + row, w - 2 * inset, 1);
+			else ctx.fillRect(x + inset, y + row, w - 2 * inset, 1);
+		}
+	}
+
+	// Jar geometry on the pixel grid
+	const pj = {
+		body: { x: px(geo.body.x), y: px(geo.body.y), w: px(geo.body.w), h: px(geo.body.h), r: px(geo.body.r) },
+		neck: { x: px(geo.neck.x), y: px(geo.neck.y), w: px(geo.neck.w), h: px(geo.neck.h) },
+		lid: { x: px(geo.lid.x), y: px(geo.lid.y), w: px(geo.lid.w), h: px(geo.lid.h) }
+	};
+
+	/** Rounded outer shoulder corners and the concave fillet at the neck joint, in pixels */
+	const SHOULDER = 6;
+	const FILLET = 5;
+
 	function drawJar(ctx: CanvasRenderingContext2D) {
-		const { body, neck, lid } = geo;
-		ctx.beginPath();
-		ctx.roundRect(body.x, body.y, body.w, body.h, [4, 4, body.r, body.r]);
+		const { body, neck, lid } = pj;
+		// Outline first, then the glass one pixel inside it; the neck opens into the body (no line across the joint)
+		ctx.fillStyle = ink.line;
+		ctx.fillRect(neck.x, neck.y, neck.w, neck.h + 1);
+		block(ctx, body.x, body.y, body.w, body.h, SHOULDER, body.r);
 		ctx.fillStyle = ink.glass;
-		ctx.fill();
-		ctx.strokeStyle = ink.line;
-		ctx.lineWidth = 3;
-		ctx.stroke();
-		ctx.beginPath();
-		ctx.roundRect(neck.x, neck.y, neck.w, neck.h, 3);
-		ctx.fillStyle = ink.glass;
-		ctx.fill();
-		ctx.stroke();
-		ctx.beginPath();
-		ctx.roundRect(lid.x, lid.y, lid.w, lid.h, 7);
+		ctx.fillRect(neck.x + 1, neck.y, neck.w - 2, neck.h + 2);
+		block(ctx, body.x + 1, body.y + 1, body.w - 2, body.h - 2, SHOULDER - 1, body.r - 1);
+		// Concave fillet where the neck meets the shoulders: each row widens the neck a little, its outline
+		// spanning from this row's edge back to the row above so the stepped curve stays closed
+		const xl = neck.x;
+		const xr = neck.x + neck.w - 1;
+		let prev = 0;
+		for (let k = 0; k <= FILLET; k++) {
+			const y = body.y - FILLET + k;
+			const e = k < FILLET ? Math.round(FILLET - Math.sqrt(FILLET * FILLET - (k + 0.5) ** 2)) : prev;
+			if (k < FILLET) {
+				ctx.fillStyle = ink.line;
+				ctx.fillRect(xl - e, y, e - prev + 1, 1);
+				ctx.fillRect(xr + prev, y, e - prev + 1, 1);
+			}
+			if (prev > 0) {
+				ctx.fillStyle = ink.glass;
+				ctx.fillRect(xl - prev + 1, y, prev, 1);
+				ctx.fillRect(xr, y, prev, 1);
+			}
+			prev = e;
+		}
+		// Lid: flat pastel (or a blended pastel rainbow) with a soft highlight row on top and a soft shadow row underneath
 		if (rainbow) {
-			// Pastel rainbow bands across the lid
 			const g = ctx.createLinearGradient(lid.x, 0, lid.x + lid.w, 0);
 			RAINBOW.forEach((col, i) => g.addColorStop(i / (RAINBOW.length - 1), col));
 			ctx.fillStyle = g;
-		} else ctx.fillStyle = ink.lid;
-		ctx.fill();
+		} else {
+			ctx.fillStyle = ink.lid;
+		}
+		block(ctx, lid.x, lid.y, lid.w, lid.h, 2, 2);
+		ctx.fillStyle = 'rgba(255,255,255,.5)';
+		ctx.fillRect(lid.x + 2, lid.y + 1, lid.w - 4, 1);
+		ctx.fillStyle = 'rgba(0,0,0,.08)';
+		ctx.fillRect(lid.x + 1, lid.y + lid.h - 2, lid.w - 2, 1);
+	}
+
+	/** Glass shine: pixel streaks on the left of the body, painted over the candies */
+	function drawShine(ctx: CanvasRenderingContext2D) {
+		const { body } = pj;
+		const long = Math.round(body.h * 0.45);
+		ctx.fillStyle = ink.shine;
+		ctx.fillRect(body.x + 4, body.y + 6, 2, long);
+		ctx.fillRect(body.x + 4, body.y + 9 + long, 2, 4);
+		ctx.fillRect(body.x + 8, body.y + 6, 1, 8);
+	}
+
+	/**
+	 * Candy sprite, generated per size and colour and cached: a round sweet in its pastel tier colour with a soft,
+	 * tinted outline, light shading toward the bottom right and a white shine at the top left. Main-task candies are
+	 * wrapped (twisted wrapper ends left and right); subtask candies are plain drops. Overlays are translucent
+	 * black/white so any tier colour format works, and kept light so the palette stays pastel.
+	 */
+	const OUTLINE = 'rgba(60,20,50,.26)';
+	const SHADE = 'rgba(60,20,50,.08)';
+	const SHINE = 'rgba(255,255,255,.9)';
+	const sprites = new Map<string, HTMLCanvasElement>();
+	function candySprite(r: number, color: string, wrapped: boolean) {
+		const d = Math.max(3, Math.round((2 * r) / PX));
+		const wing = wrapped && d >= 7 ? Math.max(2, Math.round(d / 4)) : 0;
+		const key = d + '|' + color + '|' + wing;
+		const hit = sprites.get(key);
+		if (hit) return hit;
+		const c = document.createElement('canvas');
+		c.width = d + 2 * wing;
+		c.height = d;
+		const g = c.getContext('2d')!;
+		const R = d / 2;
+		const inside = (i: number, j: number) => i >= 0 && j >= 0 && i < d && j < d && (i + 0.5 - R) ** 2 + (j + 0.5 - R) ** 2 <= R * R;
+		const dot = (x: number, y: number, fill: string, h = 1) => { g.fillStyle = fill; g.fillRect(x, y, 1, h); };
+
+		// Wrapper ends: a paler shade of the candy, pinched next to the sweet and fanning out toward the tips
+		for (let k = 0; k < wing; k++) {
+			const half = Math.max(1, Math.round(d * 0.15) + k);
+			const top = Math.round(R) - half;
+			for (const x of [wing - 1 - k, wing + d + k]) {
+				dot(x, top, color, 2 * half);
+				dot(x, top, 'rgba(255,255,255,.45)', 2 * half);
+				if (k === wing - 1) dot(x, top, OUTLINE, 2 * half);
+				else { dot(x, top, OUTLINE); dot(x, top + 2 * half - 1, OUTLINE); }
+			}
+		}
+
+		// The sweet itself
+		for (let j = 0; j < d; j++) {
+			for (let i = 0; i < d; i++) {
+				if (!inside(i, j)) continue;
+				const x = i + wing;
+				dot(x, j, color);
+				if (!inside(i - 1, j) || !inside(i + 1, j) || !inside(i, j - 1) || !inside(i, j + 1)) { dot(x, j, OUTLINE); continue; }
+				const nx = (i + 0.5 - R) / R;
+				const ny = (j + 0.5 - R) / R;
+				const light = -(nx + ny) / Math.SQRT2;
+				if (light < -0.3) dot(x, j, SHADE);
+				else if (light > 0.45 && nx * nx + ny * ny < 0.6) dot(x, j, SHINE);
+			}
+		}
+		// Small sweets still get one shine pixel
+		if (d < 7) dot(wing + Math.floor(R) - 1, Math.floor(R) - 1, SHINE);
+		sprites.set(key, c);
+		return c;
 	}
 
 	onMount(() => {
 		const ctx = canvas.getContext('2d', { alpha: true })!;
 		readInk();
 		const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-		const dpr = Math.min(window.devicePixelRatio || 1, 2);
-		let cssW = 280;
+		// The backing store is the pixel grid itself; CSS scales it up with nearest-neighbour
+		canvas.width = LW;
+		canvas.height = LH;
+		ctx.imageSmoothingEnabled = false;
 
 		const fit = () => {
-			cssW = canvas.clientWidth || 280;
-			const cssH = (cssW * H) / W;
-			canvas.width = Math.round(cssW * dpr);
-			canvas.height = Math.round(cssH * dpr);
-			canvas.style.height = cssH + 'px';
-			ctx.setTransform((cssW * dpr) / W, 0, 0, (cssW * dpr) / W, 0, 0);
+			const cssW = canvas.clientWidth || 280;
+			canvas.style.height = (cssW * H) / W + 'px';
 		};
 		fit();
 
@@ -174,28 +287,24 @@
 		let visible = true;
 
 		const paint = () => {
-			ctx.clearRect(0, 0, W, H);
+			ctx.clearRect(0, 0, LW, LH);
 			drawJar(ctx);
 			ctx.save();
 			ctx.beginPath();
-			ctx.rect(body.x + 6, body.y + 2, body.w - 12, body.h - 4);
-			// The neck interior too, so candies that pile up into it (or are still dropping) stay visible
-			ctx.rect(neck.x + 8, LID_BOTTOM, neck.w - 16, body.y + 2 - LID_BOTTOM);
+			// Candies stay inside the glass (stepped bottom corners included) and the neck interior,
+			// so candies that pile up into it (or are still dropping) stay visible
+			block(ctx, pj.body.x + 2, pj.body.y + 1, pj.body.w - 4, pj.body.h - 3, SHOULDER - 2, pj.body.r - 2, true);
+			ctx.rect(pj.neck.x + 2, px(LID_BOTTOM), pj.neck.w - 4, pj.body.y + 1 - px(LID_BOTTOM));
 			ctx.clip();
 			for (const b of Matter.Composite.allBodies(engine.world)) {
 				if (b.isStatic) continue;
 				const c = bodies.get(b.id);
-				ctx.beginPath();
-				ctx.arc(b.position.x, b.position.y, (b as Matter.Body & { circleRadius: number }).circleRadius, 0, Math.PI * 2);
-				ctx.fillStyle = hovered && c?.id === hovered ? ink.hover : colorOf(c);
-				ctx.fill();
+				const r = (b as Matter.Body & { circleRadius: number }).circleRadius;
+				const sp = candySprite(r, hovered && c?.id === hovered ? ink.hover : colorOf(c), !c?.sub);
+				ctx.drawImage(sp, Math.round(b.position.x / PX - sp.width / 2), Math.round(b.position.y / PX - sp.height / 2));
 			}
 			ctx.restore();
-			ctx.beginPath();
-			ctx.roundRect(body.x, body.y, body.w, body.h, [4, 4, body.r, body.r]);
-			ctx.strokeStyle = ink.line;
-			ctx.lineWidth = 3;
-			ctx.stroke();
+			drawShine(ctx);
 		};
 
 		const spawn = (x?: number, y?: number) => {
@@ -444,5 +553,5 @@
 	@media (prefers-reduced-motion: reduce) {
 		.jarwrap.shaking { animation: none; }
 	}
-	.jar { width: 100%; display: block; touch-action: manipulation; }
+	.jar { width: 100%; display: block; touch-action: manipulation; image-rendering: pixelated; }
 </style>

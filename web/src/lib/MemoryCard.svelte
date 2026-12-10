@@ -72,20 +72,20 @@
 	.holo {
 		--mx: 50%; --my: 50%; --rx: 0deg; --ry: 0deg;
 		position: relative; isolation: isolate; overflow: hidden;
-		border-radius: 18px; padding: 6px;
+		--px: 3px; clip-path: var(--pxclip); padding: 6px;
 		/* Pastel rainbow frame */
 		/* Horizontal so repeated tiles join seamlessly while the animation slides it
 		   (a diagonal gradient leaves a hard seam where tiles meet). */
 		background: linear-gradient(90deg, #ffb3c7, #ffd6a5, #fdffb6, #caffbf, #9bf6ff, #a0c4ff, #bdb2ff, #ffc6ff, #ffb3c7);
 		background-size: 300% 100%;
-		box-shadow: 0 10px 30px rgba(189, 178, 255, 0.45), 0 2px 6px rgba(0, 0, 0, 0.08);
+		box-shadow: 4px 4px 0 rgba(189, 178, 255, 0.6);
 		transform: perspective(700px) rotateX(var(--rx)) rotateY(var(--ry));
 		transition: transform 0.25s ease-out;
 		color: #3b3346;
 	}
 	.inner {
 		position: relative; z-index: 1;
-		border-radius: 13px; padding: 18px 18px 16px;
+		--px: 2px; clip-path: var(--pxclip); padding: 18px 18px 16px;
 		display: grid; gap: 12px;
 		/* Pale pastel card face with a soft iridescent wash */
 		background:
@@ -116,8 +116,8 @@
 	@keyframes foil { to { background-position: 200% 200%; } }
 
 	.top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-	.badge { font-size: 12px; font-weight: 600; letter-spacing: 0.02em; padding: 4px 10px; border-radius: 999px; background: rgba(255, 255, 255, 0.75); color: #7a5aa6; }
-	.tier { font-size: 12px; padding: 3px 10px; border-radius: 999px; background: color-mix(in srgb, var(--tier-color) 35%, white); color: #3b3346; }
+	.badge { font-size: 12px; font-weight: 600; letter-spacing: 0.02em; padding: 4px 10px; --px: 2px; clip-path: var(--pxclip); background: rgba(255, 255, 255, 0.75); color: #7a5aa6; }
+	.tier { font-size: 12px; padding: 3px 10px; --px: 2px; clip-path: var(--pxclip); background: color-mix(in srgb, var(--tier-color) 35%, white); color: #3b3346; }
 	.title { margin: 0; font-size: 22px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
 	.note { margin: 0; font-size: 14px; line-height: 1.5; color: #5d5468; white-space: pre-wrap; overflow-wrap: anywhere; }
 	.facts { margin: 0; display: grid; gap: 6px; padding-top: 10px; border-top: 1px dashed rgba(122, 90, 166, 0.3); }

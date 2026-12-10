@@ -15,6 +15,7 @@
 </script>
 
 <script lang="ts">
+	import PixelIcon from '#lib/PixelIcon.svelte';
 	import type { Snippet } from 'svelte';
 
 	let { id, title, hint = '', open: initial = true, children }: { id: string; title: string; hint?: string; open?: boolean; children: Snippet } = $props();
@@ -27,7 +28,7 @@
 		<button type="button" aria-expanded={open} aria-controls={bodyId} onclick={() => remember(id, !open)}>
 			<span class="title">{title}</span>
 			{#if hint && !open}<span class="hint">{hint}</span>{/if}
-			<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+			<PixelIcon name="chevron-down" size={18} />
 		</button>
 	</h2>
 	{#if open}<div class="body" id={bodyId}>{@render children()}</div>{/if}
@@ -39,8 +40,8 @@
 	.head button { width: 100%; display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 0 20px; text-align: left; border-radius: var(--r-lg); }
 	.title { font-size: 20px; font-weight: 500; color: var(--ink); }
 	.hint { flex: 1; min-width: 0; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-	.head svg { margin-left: auto; flex: none; color: var(--muted); transition: transform var(--dur-fast); }
-	.closed .head svg { transform: rotate(-90deg); }
+	.head :global(svg) { margin-left: auto; flex: none; color: var(--muted); transition: transform var(--dur-fast); }
+	.closed .head :global(svg) { transform: rotate(-90deg); }
 	.head button:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
 	.body { display: flex; flex-direction: column; gap: 16px; padding: 0 20px 20px; }
 	/* Cards nested inside a section become plain sub-blocks separated by a rule */

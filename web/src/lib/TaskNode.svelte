@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PixelIcon from '#lib/PixelIcon.svelte';
 	import { openTask } from '#lib/task-sheet.ts';
 	// Recursive task row: unlimited depth; checking a top-level task puts the whole block in the candy jar (undoable), checking a subtask only checks itself
 	import TaskNode from './TaskNode.svelte';
@@ -116,13 +117,13 @@
 		<!-- The fold slot is always present: it holds space even with no subtasks so every title stays left-aligned -->
 		{#if kids.length}
 			<button class="fold-btn" data-testid="fold" aria-label={hidden ? 'Expand subtasks' : 'Collapse subtasks'} aria-expanded={!hidden} onclick={fold}>
-				<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" class:down={!hidden}><path d="m9 6 6 6-6 6" /></svg>
+				<PixelIcon name="chevron-right" size={13} class={!hidden ? 'down' : ''} />
 			</button>
 		{:else}
 			<span class="fold-slot"></span>
 		{/if}
 		{#snippet ring()}
-			<span class="ring">{#if done}<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>{/if}</span>
+			<span class="ring">{#if done}<PixelIcon name="check" size={14} />{/if}</span>
 		{/snippet}
 		{#if completed}
 			<button class="chk on" data-testid="uncheck" onclick={() => toast.show('Moved back to to-do', store.reopen(id))} aria-label="Uncomplete" title="Uncomplete">
@@ -162,24 +163,18 @@
 			{#if isTop}
 				{@const taskHidden = isTaskHidden(id)}
 				<button class="icon-btn add" data-testid="hide-task" onclick={() => setTaskHidden(id, !taskHidden)} aria-label={taskHidden ? 'Unhide task' : 'Hide task'} title={taskHidden ? 'Unhide task' : 'Hide task'}>
-					<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-						{#if taskHidden}
-							<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" />
-						{:else}
-							<path d="M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-2.2 3.2M6.6 6.6C3.8 8.4 2 12 2 12s3.5 7 10 7a10 10 0 0 0 5.4-1.6" /><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" /><path d="m2 2 20 20" />
-						{/if}
-					</svg>
+					<PixelIcon name={taskHidden ? 'eye' : 'eye-off'} size={18} />
 				</button>
 			{/if}
 			<button class="icon-btn add" data-testid="add-sub" onclick={() => addChild(false)} aria-label="Add subtask">
-				<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14" /></svg>
+				<PixelIcon name="plus" size={18} />
 			</button>
 			<button class="grip" use:sortHandle disabled={!sortable} aria-label="Reorder {t.title}" title="Drag to reorder" aria-keyshortcuts="ArrowUp ArrowDown">
-				<svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="3" r="1.25"/><circle cx="10.5" cy="3" r="1.25"/><circle cx="5.5" cy="8" r="1.25"/><circle cx="10.5" cy="8" r="1.25"/><circle cx="5.5" cy="13" r="1.25"/><circle cx="10.5" cy="13" r="1.25"/></svg>
+				<PixelIcon name="grip" size={16} />
 			</button>
 		{/if}
 		<button class="icon-btn open" class:always={!!completed} data-testid="open-detail" onclick={() => openTask(id)} aria-label="View details">
-			<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6" /></svg>
+			<PixelIcon name="chevron-right" size={18} />
 		</button>
 	</div>
 
@@ -213,41 +208,41 @@
 	.row { display: flex; align-items: center; gap: var(--task-gap); min-height: 48px; padding-left: calc(var(--task-inset) + var(--level-indent)); }
 	.task { position: relative; transition: opacity .15s ease-out; }
 	.task.top-level { padding-block: 3px; }
-	.capsule { border-radius: 999px; background: var(--tier-fill, var(--soft)); padding-right: var(--task-inset); }
+	.capsule { --fill: var(--tier-fill, var(--soft)); --frame: var(--fill); border: var(--px) solid transparent; background: var(--pxr); padding-left: calc(var(--task-inset) + var(--level-indent) - var(--px)); padding-right: calc(var(--task-inset) - var(--px)); }
 	.capsule input, .capsule .completed-title { font-weight: 500; }
 	.capsule:has(input:focus-visible) { outline: 2px solid var(--tier-accent, var(--line)); outline-offset: -2px; }
 	.task:global([data-dragging]) { opacity: .4; }
-	.task:global([data-drop])::after { content: ''; position: absolute; z-index: 1; inset-inline: calc(var(--level-indent) + var(--lead)) 0; height: 3px; border-radius: 2px; background: var(--pink-ink); pointer-events: none; }
+	.task:global([data-drop])::after { content: ''; position: absolute; z-index: 1; inset-inline: calc(var(--level-indent) + var(--lead)) 0; height: 3px; border-radius: 0; background: var(--pink-ink); pointer-events: none; }
 	.task:global([data-drop='before'])::after { top: -1px; }
 	.task:global([data-drop='after'])::after { bottom: -1px; }
 	.chk { width: var(--task-check); height: 44px; min-width: 0; display: grid; place-items: center; flex: none; padding: 0; }
 	.fold-btn, .fold-slot { width: var(--task-fold); height: 44px; flex: none; display: grid; place-items: center; padding: 0; margin: 0; }
 	.fold-btn { color: var(--muted); }
 	.fold-btn:hover, .fold-btn:focus-visible { color: var(--tier-ink, var(--ink)); }
-	.fold-btn svg { transition: transform .18s; }
-	.fold-btn svg.down { transform: rotate(90deg); }
-	.count { font-size: 11px; color: var(--muted); background: var(--soft); border-radius: 999px; padding: 2px 7px; flex: none; font-variant-numeric: tabular-nums; }
+	.fold-btn :global(svg) { transition: transform .18s; }
+	.fold-btn :global(svg.down) { transform: rotate(90deg); }
+	.count { font-size: 11px; color: var(--muted); background: var(--soft); --px: 2px; clip-path: var(--pxclip); padding: 2px 7px; flex: none; font-variant-numeric: tabular-nums; }
 	@media (max-width: 899px) {
 		.row { min-height: 44px; }
 		.add { display: none; }
 	}
-	.ring { width: var(--task-ring); height: var(--task-ring); border-radius: 50%; border: 2px solid var(--ring); display: grid; place-items: center; color: var(--on-pink); transition: background-color .2s, border-color .2s, transform .15s; }
+	.ring { width: var(--task-ring); height: var(--task-ring); --px: 2px; --frame: var(--ring); border: var(--px) solid var(--frame); display: grid; place-items: center; color: var(--on-pink); transition: background-color .2s, border-color .2s, transform .15s; --fill: transparent; background: var(--fill); }
 	.chk:active .ring { transform: scale(.85); }
-	.chk:hover .ring { border-color: var(--pink); }
-	.chk.on .ring { background: var(--pink); border-color: var(--pink); }
+	.chk:hover .ring { --frame: var(--tier-accent, var(--pink)); }
+	.chk.on .ring { --fill: var(--tier-accent, var(--pink)); --frame: var(--tier-accent, var(--pink)); color: var(--tier-ink, var(--on-pink)); }
 	.title-field { flex: 1; min-width: 0; display: grid; align-items: center; min-height: 44px; }
 	/* The row tint is derived from the tier color the user picked, so new tiers and recolors follow automatically */
 	.row[data-tier] { --tier-fill: color-mix(in srgb, var(--tier-color) 22%, var(--card)); --tier-accent: color-mix(in srgb, var(--tier-color) 55%, var(--card)); --tier-ink: color-mix(in srgb, var(--tier-color) 60%, var(--ink)); }
 	input { width: 100%; min-width: 0; height: 44px; border: 0; background: transparent; font-size: 17px; outline: none; }
 	.completed-title { padding: 6px 2px; overflow-wrap: anywhere; }
 	.done input { color: var(--muted); text-decoration: line-through; }
-	.tier { font-size: 10px; font-weight: 600; line-height: 1; padding: 4px 7px; border-radius: 999px; flex: none; background: var(--tier-accent); color: var(--tier-ink); }
-	.pts { flex: none; min-width: 26px; height: 22px; padding: 0 7px; border-radius: 999px; font-size: 11px; font-weight: 600; line-height: 22px; text-align: center; font-variant-numeric: tabular-nums; color: var(--muted); border: 1px dashed var(--ring); }
-	.pts.own { background: var(--pink); border-color: var(--pink); color: var(--on-pink); }
+	.tier { font-size: 10px; font-weight: 600; line-height: 1; padding: 4px 7px; flex: none; background: var(--tier-accent); color: var(--tier-ink); }
+	.pts { flex: none; min-width: 26px; height: 22px; padding: 0 7px; font-size: 11px; font-weight: 600; line-height: 22px; text-align: center; font-variant-numeric: tabular-nums; color: var(--muted); border: 1px dashed var(--ring); }
+	.pts.own { background: var(--tier-accent, var(--pink)); border-color: var(--tier-accent, var(--pink)); color: var(--tier-ink, var(--on-pink)); }
 	.pts.sub { border: 0; padding: 0 4px; font-weight: 500; }
-	button.pts:hover, button.pts:focus-visible { border-color: var(--pink-ink); color: var(--ink); }
-	button.pts.own:hover, button.pts.own:focus-visible { color: var(--on-pink); }
-	input.pts-input { flex: none; text-decoration: none; width: 72px; height: 30px; border: 1px solid var(--ink); border-radius: 999px; background: var(--input-focus); padding: 0 10px; font-size: 14px; text-align: right; }
+	button.pts:hover, button.pts:focus-visible { border-color: var(--tier-ink, var(--pink-ink)); color: var(--ink); }
+	button.pts.own:hover, button.pts.own:focus-visible { color: var(--tier-ink, var(--on-pink)); }
+	input.pts-input { flex: none; text-decoration: none; width: 72px; height: 30px; --px: 1px; --frame: var(--ink); border: var(--px) solid transparent; --fill: var(--input-focus); background: var(--pxr); padding: 0 10px; font-size: 14px; text-align: right; }
 	.flag { color: var(--pink-ink); font-weight: 700; font-size: 14px; flex: none; }
 	.add, .open { background: transparent; opacity: 0; width: 32px; height: 32px; }
 	.grip { display: grid; place-items: center; flex: none; width: 28px; height: 44px; padding: 0; color: var(--muted); cursor: grab; touch-action: none; user-select: none; opacity: .45; }

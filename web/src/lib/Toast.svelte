@@ -22,9 +22,9 @@
 
 <style>
 	/* Phone: floats above the bottom bar; desktop: bottom right, clear of the sidebar */
-	.toast { position: fixed; inset: auto 16px calc(76px + env(safe-area-inset-bottom)); margin: 0; border: 0; overflow: visible; display: flex; align-items: center; gap: 12px; padding: 6px 8px 6px 20px; min-height: 52px; border-radius: 999px; background: var(--ink); color: var(--on-ink); font-size: 15px; box-shadow: 0 8px 28px var(--shadow); }
+	.toast { position: fixed; inset: auto 16px calc(76px + env(safe-area-inset-bottom)); margin: 0; overflow: visible; display: flex; align-items: center; gap: 12px; padding: 6px 8px 6px 20px; min-height: 52px; --fill: var(--ink); --frame: var(--fill); border: var(--px) solid transparent; background: var(--pxr); color: var(--on-ink); font-size: 15px; }
 	.toast span { flex: 1; min-width: 0; }
-	button { height: 40px; padding: 0 18px; border-radius: 999px; background: var(--pink); color: var(--on-pink); font-size: 14px; font-weight: 500; }
+	button { height: 40px; padding: 0 18px; --fill: var(--pink); --px: 2px; --frame: var(--fill); border: var(--px) solid transparent; background: var(--pxr); color: var(--on-pink); font-size: 14px; font-weight: 500; }
 	/* Moves to the top while a bottom drawer is open so it does not block the drawer's buttons */
 	:global(html:has(dialog[open])) .toast { top: calc(8px + env(safe-area-inset-top)); bottom: auto; }
 	@media (min-width: 900px) {

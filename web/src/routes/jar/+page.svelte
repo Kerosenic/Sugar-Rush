@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PixelIcon from '#lib/PixelIcon.svelte';
 	import { openTask } from '#lib/task-sheet.ts';
 	import { goto } from '$app/navigation';
 	import Jar, { SUBTASK_COLOR } from '#lib/Jar.svelte';
@@ -36,7 +37,7 @@
 	let showSubs = $state(false);
 	const timeline = $derived(s.timeline.filter((t) => showSubs || !t.parent_id));
 
-	const fmt = (iso: string) => new Date(iso).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
+	const fmt = (iso: string) => new Date(iso).toLocaleString('en-US', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
 </script>
 
 <div class="stack page">
@@ -54,7 +55,7 @@
 	<div class="card jarcard" class:rainbow={view === 'rainbow'}>
 		<div class="switcher">
 			<button class="arrow tap" aria-label="Previous jar" title="Previous jar" data-testid="jar-prev" onclick={flip}>
-				<svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 6-6 6 6 6" /></svg>
+				<PixelIcon name="chevron-left" size={20} />
 			</button>
 			<div class="jarslot">
 				{#if view === 'today'}
@@ -71,7 +72,7 @@
 				{/if}
 			</div>
 			<button class="arrow tap" aria-label="Next jar" title="Next jar" data-testid="jar-next" onclick={flip}>
-				<svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6" /></svg>
+				<PixelIcon name="chevron-right" size={20} />
 			</button>
 		</div>
 		<div class="legend row wrap-row">
@@ -141,13 +142,13 @@
 	.switcher { display: flex; align-items: center; justify-content: center; gap: 4px; width: 100%; }
 	.jarslot { flex: 1; min-width: 0; max-width: 320px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
 	.jartitle { font-size: 14px; font-weight: 500; }
-	.arrow { flex: none; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; color: var(--muted); background: var(--soft); }
+	.arrow { flex: none; width: 44px; height: 44px; display: grid; place-items: center; color: var(--muted); --fill: var(--soft); --frame: var(--fill); border: var(--px) solid transparent; background: var(--pxr); }
 	.arrow:hover { color: var(--ink); }
 	.hint { max-width: 260px; text-align: center; }
 	/* Rainbow jar view: a faint pastel rainbow border on the card */
 	.jarcard.rainbow { border-color: transparent; background: linear-gradient(var(--card), var(--card)) padding-box, linear-gradient(120deg, #ffb3c7, #ffd6a5, #fdffb6, #caffbf, #9bf6ff, #a0c4ff, #bdb2ff, #ffc6ff) border-box; }
-	.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
-	.pill-btn { font-size: 13px; color: var(--pink-ink); background: var(--pink-soft); border-radius: 999px; padding: 6px 12px; }
+	.legend i { display: inline-block; width: 10px; height: 10px; clip-path: var(--notch1); margin-right: 6px; }
+	.pill-btn { font-size: 13px; color: var(--pink-ink); --fill: var(--pink-soft); --px: 2px; --frame: var(--fill); border: var(--px) solid transparent; background: var(--pxr); padding: 6px 12px; }
 	.line { display: flex; align-items: baseline; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); width: 100%; text-align: left; }
 	.tier { background: color-mix(in srgb, var(--tier-color) 22%, var(--card)); color: color-mix(in srgb, var(--tier-color) 60%, var(--ink)); }
 	.line:last-child { border-bottom: 0; }

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PixelIcon from '#lib/PixelIcon.svelte';
 	// Task detail content: parent chain, status, tier / flags, subtasks, timestamps. Shared by the sheet and the standalone page.
 	import { store } from './store.svelte.ts';
 	import { taxonomy } from './taxonomy.svelte.ts';
@@ -40,7 +41,7 @@
 	function addKid() {
 		if (store.add(newKid, id)) newKid = '';
 	}
-	const full = (iso: string | null) => (iso ? new Date(iso).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false }) : '—');
+	const full = (iso: string | null) => (iso ? new Date(iso).toLocaleString('en-US', { timeZone: 'Asia/Shanghai', hour12: false }) : '—');
 	const STATUS: [string, string][] = [['todo', 'To do'], ['doing', 'In progress'], ['done', 'Done'], ['cancelled', 'Cancelled'], ['delayed', 'Delayed']];
 
 	function setStatus(v: string) {
@@ -120,19 +121,19 @@
 			{#each kids as k (k.id)}
 				<div class="kid">
 					<button class="tick" class:on={k.status === 'done'} aria-label={k.status === 'done' ? 'Uncomplete' : 'Complete'} onclick={() => store.toggle(k.id)}>
-						{#if k.status === 'done'}<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>{/if}
+						{#if k.status === 'done'}<PixelIcon name="check" size={12} />{/if}
 					</button>
 					<button class="kid-open" onclick={() => open(k.id)}>
 						<span class="tt" class:struck={k.status === 'done'}>{k.title}</span>
 						{#if store.children(k.id).length}<span class="label">{store.children(k.id).length} subtasks</span>{/if}
-						<svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6" /></svg>
+						<PixelIcon name="chevron-right" size={16} />
 					</button>
 				</div>
 			{/each}
 			<div class="addrow">
 				<input bind:value={newKid} placeholder="Add a subtask…" enterkeyhint="done" onkeydown={(e) => e.key === 'Enter' && !e.isComposing && addKid()} />
 				<button class="addbtn tap" disabled={!newKid.trim()} onclick={addKid} aria-label="Add subtask">
-					<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14" /></svg>
+					<PixelIcon name="plus" size={18} />
 				</button>
 			</div>
 		</section>
@@ -160,38 +161,38 @@
 	section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 	.chain { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; font-size: 13px; color: var(--muted); margin-bottom: -10px; }
 	.chain button { max-width: 100%; overflow-wrap: anywhere; text-align: start; color: var(--muted); padding: 4px 2px; text-decoration: underline; text-underline-offset: 3px; }
-	.title { width: 100%; field-sizing: content; min-height: 44px; resize: none; border: 1px solid transparent; border-radius: var(--r-sm); background: transparent; padding: 6px 8px; margin: 0 -8px; font-size: 20px; font-weight: 500; line-height: 1.4; outline: none; overflow-wrap: anywhere; }
+	.title { width: 100%; field-sizing: content; min-height: 44px; resize: none; --px: 1px; --frame: transparent; border: var(--px) solid transparent; --fill: transparent; background: var(--pxr); padding: 6px 8px; margin: 0 -8px; font-size: 20px; font-weight: 500; line-height: 1.4; outline: none; overflow-wrap: anywhere; }
 	.title:hover { background: var(--soft); }
-	.title:focus { background: var(--soft); border-color: var(--line); }
+	.title:focus { --fill: var(--soft); --frame: var(--line); }
 	.chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-	.chip { height: 40px; padding: 0 16px; border-radius: 999px; background: var(--card); border: 1px solid var(--line); font-size: 14px; color: var(--muted); transition: color var(--dur-fast), background-color var(--dur-fast), border-color var(--dur-fast); }
-	.chip.on { background: var(--ink); border-color: var(--ink); color: var(--on-ink); }
-	.chip.done.on { background: var(--pink); border-color: var(--pink); color: var(--on-pink); }
+	.chip { height: 40px; padding: 0 16px; --fill: var(--card); background: var(--pxr); --px: 1px; --frame: var(--line); border: var(--px) solid transparent; font-size: 14px; color: var(--muted); transition: color var(--dur-fast), background-color var(--dur-fast), border-color var(--dur-fast); }
+	.chip.on { --fill: var(--ink); --frame: var(--ink); color: var(--on-ink); }
+	.chip.done.on { --fill: var(--pink); --frame: var(--pink); color: var(--on-pink); }
 	.chip.tier, .chip.flag { display: inline-flex; align-items: center; gap: 6px; }
-	.chip.tier::before, .chip.flag::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--chip); flex: none; }
-	.chip.tier.on, .chip.flag.on { background: var(--chip); border-color: var(--chip); color: #1d1f22; }
+	.chip.tier::before, .chip.flag::before { content: ''; width: 8px; height: 8px; background: var(--chip); flex: none; }
+	.chip.tier.on, .chip.flag.on { --fill: var(--chip); --frame: var(--chip); color: #1d1f22; }
 	.chip.tier.on::before, .chip.flag.on::before { display: none; }
 	.kid { display: flex; align-items: center; gap: 4px; min-height: 46px; border-bottom: 1px solid var(--line); }
 	.tick { width: 36px; height: 44px; display: grid; place-items: center; flex: none; }
-	.tick::before { content: ''; grid-area: 1 / 1; width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--ring); box-sizing: border-box; transition: background-color var(--dur-fast), border-color var(--dur-fast); }
-	.tick svg { grid-area: 1 / 1; z-index: 1; }
-	.tick.on::before { background: var(--pink); border-color: var(--pink); }
+	.tick::before { content: ''; grid-area: 1 / 1; width: 20px; height: 20px; --px: 2px; --frame: var(--ring); border: var(--px) solid var(--frame); box-sizing: border-box; transition: background-color var(--dur-fast), border-color var(--dur-fast); --fill: transparent; background: var(--fill); }
+	.tick :global(svg) { grid-area: 1 / 1; z-index: 1; }
+	.tick.on::before { --fill: var(--pink); --frame: var(--pink); }
 	.tick.on { color: var(--on-pink); }
 	.kid-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 44px; text-align: left; color: var(--ink); }
-	.kid-open svg { color: var(--muted); flex: none; }
+	.kid-open :global(svg) { color: var(--muted); flex: none; }
 	.tt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 	.struck { color: var(--muted); text-decoration: line-through; }
 	.addrow { display: flex; gap: 8px; padding-top: 4px; }
-	.addrow input { flex: 1; min-width: 0; height: 42px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--soft); padding: 0 12px; font-size: 16px; outline: none; }
-	.addrow input:focus { border-color: var(--ink); background: var(--card); }
-	.addbtn { width: 42px; height: 42px; border-radius: 50%; background: var(--pink); color: var(--on-pink); display: grid; place-items: center; flex: none; }
+	.addrow input { flex: 1; min-width: 0; height: 42px; --px: 1px; --frame: var(--line); border: var(--px) solid transparent; --fill: var(--soft); background: var(--pxr); padding: 0 12px; font-size: 16px; outline: none; }
+	.addrow input:focus { --frame: var(--ink); --fill: var(--card); }
+	.addbtn { width: 42px; height: 42px; --fill: var(--pink); --frame: var(--fill); border: var(--px) solid transparent; background: var(--pxr); color: var(--on-pink); display: grid; place-items: center; flex: none; }
 	.addbtn:disabled { opacity: .4; }
 	footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding-top: 4px; border-top: 1px solid var(--line); }
 	.times { display: grid; gap: 2px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 	.hide { min-height: 44px; padding: 0 4px; margin-left: auto; color: var(--muted); font-size: 14px; }
 	.danger { min-height: 44px; padding: 0 4px; color: var(--danger); font-size: 14px; }
 	.rainbow-btn {
-		justify-self: start; min-height: 40px; padding: 0 16px; border-radius: 999px; font-size: 14px; font-weight: 500; color: #3b3346;
+		justify-self: start; min-height: 40px; padding: 0 16px; --px: 2px; clip-path: var(--pxclip); font-size: 14px; font-weight: 500; color: #3b3346;
 		display: inline-flex; align-items: center;
 		background: linear-gradient(110deg, #ffd1dc, #ffe5c4, #fffac8, #d4f8d4, #c9f1ff, #d7d4ff, #f6d1ff);
 		box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.6);

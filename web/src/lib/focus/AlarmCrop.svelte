@@ -99,7 +99,7 @@
 		<!-- Pointer dragging is a convenience; the handles are keyboard sliders too -->
 		<!-- svelte-ignore a11y_no_static_element_interactions -->
 		<div class="wave" bind:this={wave} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}>
-			<svg viewBox="0 0 {BARS} 40" preserveAspectRatio="none" aria-hidden="true">
+			<svg viewBox="0 0 {BARS} 40" preserveAspectRatio="none" shape-rendering="crispEdges" aria-hidden="true">
 				{#each peaks as p, i (i)}<rect x={i + 0.15} y={20 - Math.max(0.5, p * 19)} width="0.7" height={Math.max(1, p * 38)} class:in={(i + 0.5) / BARS * length >= start && (i + 0.5) / BARS * length <= end}/>{/each}
 			</svg>
 			<span class="sel" style:left="{pct(start)}%" style:width="{pct(end) - pct(start)}%"></span>
@@ -126,8 +126,8 @@
 	rect { fill: var(--ring); }
 	rect.in { fill: var(--ink); }
 	.sel { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--pink) 25%, transparent); pointer-events: none; }
-	.handle { position: absolute; top: -4px; bottom: -4px; width: 4px; margin-left: -2px; border-radius: 2px; background: var(--pink-ink); }
-	.handle::after { content: ''; position: absolute; top: 50%; left: 50%; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; background: var(--pink-ink); box-shadow: 0 0 0 2px var(--card); }
+	.handle { position: absolute; top: -4px; bottom: -4px; width: 4px; margin-left: -2px; border-radius: 0; background: var(--pink-ink); }
+	.handle::after { content: ''; position: absolute; top: 50%; left: 50%; width: 16px; height: 16px; margin: -8px 0 0 -8px; --px: 2px; clip-path: var(--pxclip); background: var(--pink-ink); box-shadow: 0 0 0 2px var(--card); }
 	.handle:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 	.times { font-size: 12px; font-variant-numeric: tabular-nums; gap: 4px; }
 </style>

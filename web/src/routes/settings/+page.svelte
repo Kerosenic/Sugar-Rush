@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PixelIcon from '#lib/PixelIcon.svelte';
 	import { api, errorText } from '#lib/api.ts';
 	import { store } from '#lib/store.svelte.ts';
 	import { favorites } from '#lib/favorites.svelte.ts';
@@ -85,7 +86,7 @@
 	<header><h1 class="h1">Settings</h1></header>
 	<Section id="game" title="Game mode" hint={gameStore.enabled ? 'On' : 'Off'}>
 		<label class="toggle">
-			<svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5l2.6 5.3 5.9.85-4.25 4.15 1 5.85L12 16.9l-5.25 2.75 1-5.85L3.5 9.65l5.9-.85z"/></svg>
+			<PixelIcon name="star" size={20} />
 			<span>Game mode</span>
 			<input type="checkbox" role="switch" data-testid="game-toggle" checked={gameStore.enabled} onchange={(e) => gameStore.saveSettings({ enabled: e.currentTarget.checked })}/>
 		</label>
@@ -104,7 +105,7 @@
 		<div class="toggles">
 			{#each NAV.filter((n) => !n.fixed && !n.game) as n (n.href)}
 				<label class="toggle">
-					<svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">{#each n.paths as d}<path {d} />{/each}</svg>
+					<PixelIcon name={n.icon} size={20} />
 					<span>{n.label}</span>
 					<input type="checkbox" role="switch" checked={!nav.hidden.includes(n.href)} onchange={(e) => setNavVisible(n.href, e.currentTarget.checked)}/>
 				</label>
@@ -173,17 +174,17 @@
 	.seg { align-self: start; }
 	.toggles { display: grid; }
 	.toggle { display: flex; align-items: center; gap: 12px; min-height: 48px; border-top: 1px solid var(--line); cursor: pointer; color: var(--ink); }
-	.toggle svg { color: var(--muted); flex: none; }
+	.toggle :global(svg) { color: var(--muted); flex: none; }
 	.toggle span { flex: 1; font-size: 15px; }
-	.toggle input { appearance: none; flex: none; width: 40px; height: 24px; border-radius: 999px; background: var(--line); position: relative; cursor: pointer; transition: background-color var(--dur-fast); }
-	.toggle input::after { content: ''; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--card); box-shadow: 0 1px 2px #0003; transition: transform var(--dur-fast); }
-	.toggle input:checked { background: var(--ink); }
+	.toggle input { appearance: none; flex: none; width: 40px; height: 24px; --fill: var(--line); --px: 2px; --frame: var(--fill); border: var(--px) solid transparent; background: var(--pxr); position: relative; cursor: pointer; transition: background-color var(--dur-fast); }
+	.toggle input::after { content: ''; position: absolute; top: 1px; left: 1px; width: 18px; height: 18px; --px: 2px; clip-path: var(--pxclip); background: var(--card); transition: transform var(--dur-fast); }
+	.toggle input:checked { --fill: var(--ink); }
 	.toggle input:checked::after { transform: translateX(16px); }
 	.repeat-row { cursor: default; }
 	.repeat-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-	.repeat-row .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; box-shadow: inset 0 0 0 1px #0000002a; }
+	.repeat-row .dot { width: 10px; height: 10px; clip-path: var(--notch1); flex: none; box-shadow: inset 0 0 0 1px #0000002a; }
 	.repeat-row .btn { flex: none; }
-	.repeat-row .on { background: var(--pink-soft); color: var(--pink-ink); }
+	.repeat-row .on { --fill: var(--card); --frame: var(--fill); color: var(--pink-ink); }
 	.link { align-self: start; font-size: 14px; color: var(--pink-ink); font-weight: 500; }
 	.link:hover { text-decoration: underline; text-underline-offset: 3px; }
 	.toggle input:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }

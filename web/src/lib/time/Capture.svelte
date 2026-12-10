@@ -162,10 +162,10 @@
 	.step-body { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 12px; }
 	@media (prefers-reduced-motion: no-preference) { .step-body { animation: rise var(--dur) var(--ease) both; } }
 	.steps, .chips, form { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
-	.steps { background: var(--soft); border-radius: 999px; gap: 0; padding: 3px; flex-wrap: nowrap; }
-	.steps button { flex: 1; min-height: 34px; border-radius: 999px; font-size: 13px; color: var(--muted); transition: background-color var(--dur-fast), color var(--dur-fast); }
+	.steps { --fill: var(--soft); --px: 2px; --frame: var(--fill); border: var(--px) solid transparent; background: var(--pxr); gap: 0; padding: 3px; flex-wrap: nowrap; }
+	.steps button { flex: 1; min-height: 34px; font-size: 13px; color: var(--muted); transition: background-color var(--dur-fast), color var(--dur-fast); --fill: transparent; --frame: var(--fill); border: var(--px) solid transparent; background: var(--pxr); }
 	.steps .past { color: var(--ink); }
-	.steps .on { background: var(--ink); color: var(--on-ink); font-weight: 500; }
+	.steps .on { --fill: var(--ink); color: var(--on-ink); font-weight: 500; }
 	.preview { display: grid; gap: 2px; outline: 0; }
 	.preview span { font-size: 24px; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
 	.preview small { overflow-wrap: anywhere; }
@@ -175,17 +175,17 @@
 	.named { font-weight: 500; font-size: 17px; overflow-wrap: anywhere; margin-bottom: -6px; }
 	.times { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 	label { display: grid; min-width: 0; gap: 4px; font-size: 13px; color: var(--muted); }
-	input { width: 100%; min-width: 0; border: 1px solid var(--line); border-radius: var(--r-sm); min-height: 44px; background: var(--soft); padding: 5px 12px; font-size: 16px; color: var(--ink); outline: none; }
-	input:focus { border-color: var(--ink); background: var(--card); }
+	input { width: 100%; min-width: 0; --px: 1px; --frame: var(--line); border: var(--px) solid transparent; min-height: 44px; --fill: var(--soft); background: var(--pxr); padding: 5px 12px; font-size: 16px; color: var(--ink); outline: none; }
+	input:focus { --frame: var(--ink); --fill: var(--card); }
 	form input { flex: 1; }
 	.scores, .palette { display: grid; gap: 6px; }
 	.scores { grid-template-columns: repeat(5, 1fr); } .palette { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-	.scores button, .chips button, .palette button { min-height: 44px; background: var(--soft); border-radius: var(--r-sm); border: 1px solid var(--line); transition: border-color var(--dur-fast), background-color var(--dur-fast); }
-	.chips button, .scores button { border-radius: 999px; } .chips button { padding: 4px 14px; max-width: 100%; overflow-wrap: anywhere; font-size: 14px; }
-	.palette .selected, .scores .selected, .chips .selected { border-color: var(--ink); background: var(--card); box-shadow: inset 0 0 0 1px var(--ink); }
+	.scores button, .chips button, .palette button { min-height: 44px; --fill: var(--soft); background: var(--pxr); --px: 1px; --frame: var(--line); border: var(--px) solid transparent; transition: border-color var(--dur-fast), background-color var(--dur-fast); }
+	.chips button { padding: 4px 14px; max-width: 100%; overflow-wrap: anywhere; font-size: 14px; }
+	.palette .selected, .scores .selected, .chips .selected { --frame: var(--ink); --fill: var(--card); }
 	.step-body button:disabled { opacity: .45; cursor: default; }
 	@media (hover: hover) { .step-body button:not(.btn):not(:disabled):hover { border-color: var(--ink); } }
 	.palette button { display: flex; align-items: center; gap: 8px; text-align: left; padding: 8px 10px; font-size: 14px; }
 	.palette span { min-width: 0; overflow-wrap: anywhere; }
-	i { width: 12px; height: 12px; border-radius: 50%; flex: none; } kbd { margin-left: auto; font-family: inherit; font-size: 12px; }
+	i { width: 12px; height: 12px; --px: 1px; clip-path: var(--pxclip); flex: none; } kbd { margin-left: auto; font-family: inherit; font-size: 12px; }
 </style>

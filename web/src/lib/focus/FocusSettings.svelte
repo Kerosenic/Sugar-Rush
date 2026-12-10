@@ -95,11 +95,11 @@
 <style>
 	.form { display: grid; gap: 16px; }
 	label, .group { display: grid; gap: 6px; font-size: 13px; color: var(--muted); min-width: 0; }
-	input[type=number] { width: 100%; min-width: 0; min-height: 44px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--soft); padding: 0 12px; font: inherit; font-size: 16px; color: var(--ink); outline: none; }
-	input[type=number]:focus-visible { border-color: var(--ink); background: var(--card); }
+	input[type=number] { width: 100%; min-width: 0; min-height: 44px; --px: 1px; --frame: var(--line); border: var(--px) solid transparent; --fill: var(--soft); background: var(--pxr); padding: 0 12px; font: inherit; font-size: 16px; color: var(--ink); outline: none; }
+	input[type=number]:focus-visible { --frame: var(--ink); --fill: var(--card); }
 	.grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 	.check { display: flex; align-items: center; gap: 10px; font-size: 15px; color: var(--ink); min-height: 44px; }
-	.check input { width: 20px; height: 20px; accent-color: var(--ink); }
+
 	.seg { justify-self: start; }
 	.file { font-size: 14px; color: var(--ink); gap: 8px; }
 	.name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

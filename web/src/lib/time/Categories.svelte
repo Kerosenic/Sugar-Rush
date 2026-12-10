@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PixelIcon from '#lib/PixelIcon.svelte';
 	// Settings - time categories: list plus a sheet to edit. Built-in categories can change name, color, default bucket and common titles, be reset, and be deleted (archived and hidden from this list, since their primary colors anchor stats) and restored in bulk; custom ones also pick primary colors, archive and delete.
 	import { onMount } from 'svelte';
 	import { ApiError, errorText } from '#lib/api.ts';
@@ -107,7 +108,7 @@
 				<button class="item" class:off={c.archived} onclick={() => open(c)}>
 					<i style:background={c.color}></i>
 					<span><strong>{c.name}</strong><small>{BUCKETS[c.bucket]} · primary colors {mixLabel(c.weights)}{c.titles.length ? ' · ' + c.titles.length + ' common events' : ''}{c.archived ? ' · archived' : ''}</small></span>
-					<svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
+					<PixelIcon name="chevron-right" size={16} />
 				</button>
 			{/each}
 		</div>
@@ -127,7 +128,7 @@
 					{#each SWATCHES as s}<button type="button" class="swatch" style:background={s} aria-label={'Color ' + s} aria-pressed={form.color.toLowerCase() === s.toLowerCase()} onclick={() => (form.color = s)}></button>{/each}
 					<label class="swatch custom" title="Custom color" style:background={SWATCHES.some((s) => s.toLowerCase() === form.color.toLowerCase()) ? undefined : form.color}>
 						<input type="color" aria-label="Custom color" bind:value={form.color}/>
-						<svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+						<PixelIcon name="plus" size={16} />
 					</label>
 				</div>
 			</div>
@@ -183,11 +184,11 @@
 	p { margin: 0; }
 	.list { display: grid; }
 	.item { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 6px 0; text-align: left; border-top: 1px solid var(--line); }
-	.item i { width: 14px; height: 14px; border-radius: 50%; flex: none; box-shadow: inset 0 0 0 1px #0000001a; }
+	.item i { width: 14px; height: 14px; flex: none; box-shadow: inset 0 0 0 1px #0000001a; }
 	.item span { flex: 1; min-width: 0; display: grid; gap: 2px; }
 	.item strong { font-weight: 500; font-size: 15px; overflow-wrap: anywhere; }
 	.item small { font-size: 12px; color: var(--muted); }
-	.item svg { color: var(--muted); flex: none; }
+	.item :global(svg) { color: var(--muted); flex: none; }
 	.item.off strong { color: var(--muted); }
 	@media (hover: hover) { .item:hover strong { text-decoration: underline; text-underline-offset: 3px; } }
 
@@ -195,24 +196,25 @@
 	label, .group { display: grid; gap: 6px; font-size: 13px; color: var(--muted); min-width: 0; }
 	.group > span { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 	.group small { font-size: 12px; }
-	input:not([type=color]):not([type=checkbox]), select { width: 100%; min-width: 0; min-height: 44px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--soft); padding: 0 12px; font: inherit; font-size: 16px; color: var(--ink); outline: none; }
-	input:focus-visible, select:focus-visible { border-color: var(--ink); background: var(--card); }
+	input:not([type=color]):not([type=checkbox]), select { width: 100%; min-width: 0; min-height: 44px; --px: 1px; --frame: var(--line); border: var(--px) solid transparent; --fill: var(--soft); background: var(--pxr); padding: 0 12px; font: inherit; font-size: 16px; color: var(--ink); outline: none; }
+	input:focus-visible, select:focus-visible { --frame: var(--ink); --fill: var(--card); }
 	.swatches { display: flex; flex-wrap: wrap; gap: 8px; }
-	.swatch { width: 34px; height: 34px; border-radius: 50%; box-shadow: inset 0 0 0 1px #0000001f; position: relative; display: grid; place-items: center; cursor: pointer; }
+	.swatch { width: 34px; height: 34px; box-shadow: inset 0 0 0 1px #0000001f; position: relative; display: grid; place-items: center; cursor: pointer; }
 	.swatch[aria-pressed=true] { outline: 2px solid var(--ink); outline-offset: 2px; }
 	.custom { background: conic-gradient(#E86A58, #F5B74F, #82AC89, #4A90E2, #A38AC4, #E86A58); color: #fff; }
 	.custom input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 	.custom:has(input:focus-visible) { outline: 2px solid var(--ink); outline-offset: 2px; }
-	.grid4 { display: grid; grid-template-columns: repeat(4, 1fr); width: 100%; }
+	.grid4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); width: 100%; }
+	@media (max-width: 480px) { .grid4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 	.grid4 button { padding: 0 4px; color: var(--ink); }
 	.grid4 [aria-pressed=true] { color: var(--on-ink); }
 	.titles { display: flex; flex-wrap: wrap; gap: 6px; }
-	.title-chip { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; overflow-wrap: anywhere; padding-left: 12px; min-height: 36px; border-radius: 999px; background: var(--soft); border: 1px solid var(--line); color: var(--ink); font-size: 14px; }
+	.title-chip { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; overflow-wrap: anywhere; padding-left: 12px; min-height: 36px; --fill: var(--soft); background: var(--pxr); --px: 1px; --frame: var(--line); border: var(--px) solid transparent; color: var(--ink); font-size: 14px; }
 	.title-chip button { flex: none; width: 32px; height: 34px; color: var(--muted); font-size: 16px; }
 	.add { display: flex; gap: 8px; }
 	.add input { flex: 1; }
 	.toggle { display: flex; align-items: flex-start; gap: 10px; color: var(--ink); font-size: 15px; cursor: pointer; }
-	.toggle input { width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--ink); flex: none; }
+	.toggle input { margin: 2px 0 0; }
 	.toggle span { display: grid; gap: 2px; } .toggle small { color: var(--muted); font-size: 12px; }
 	.restore { justify-self: start; min-height: 36px; font-size: 13px; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
 	.danger { min-height: 44px; padding: 0 8px; color: var(--danger); font-size: 14px; flex: none; }

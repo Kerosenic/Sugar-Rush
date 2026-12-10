@@ -135,11 +135,11 @@
 	.wday span { font-size: 10px; color: var(--muted); }
 	.cols { display: flex; gap: 4px; flex: 1; min-width: 0; }
 	.col { display: flex; flex-direction: column; gap: 4px; }
-	.col i { border-radius: 3px; display: block; }
+	.col i { border-radius: 0; display: block; }
 	.foot { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
 	.scale { display: inline-flex; align-items: center; gap: 3px; }
-	.scale i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
-	.swatch { position: relative; display: inline-flex; cursor: pointer; border-radius: 3px; }
+	.scale i { width: 10px; height: 10px; border-radius: 0; display: inline-block; }
+	.swatch { position: relative; display: inline-flex; cursor: pointer; border-radius: 0; }
 	.swatch:hover i, .swatch:focus-within i { outline: 1.5px solid var(--muted); outline-offset: 1px; }
 	/* Native picker stays in the tree for keyboard and screen readers, but is invisible; the swatch is the target */
 	.swatch input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; border: 0; padding: 0; cursor: pointer; }

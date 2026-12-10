@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Timer dial: SVG progress ring with big tabular digits and the pomodoro cycle dots underneath.
+	// Timer dial: pixel-block progress ring with big tabular digits and the pomodoro cycle dots underneath.
 	// When editable, tapping the digits lets you type a new duration (onedit returns false for an invalid value).
 	import type { Snippet } from 'svelte';
 	import { tick } from 'svelte';
@@ -9,9 +9,24 @@
 		editable?: boolean; onedit?: (raw: string) => boolean; below?: Snippet;
 	} = $props();
 
-	const R = 92;
-	const C = 2 * Math.PI * R;
-	const offset = $derived(C * (1 - Math.min(1, Math.max(0, progress))));
+	// The ring is a rasterized pixel circle: every cell of a 50x50 grid whose center lies in a 2-cell-wide band.
+	// Cells light up clockwise from 12 o'clock as progress grows (t = the cell's angle as a 0..1 fraction)
+	const B = 4;
+	const C = 200 / B / 2;
+	const R_IN = C - 3.5;
+	const R_OUT = C - 1.5;
+	const blocks: { x: number; y: number; t: number }[] = [];
+	for (let gy = 0; gy < 2 * C; gy++) {
+		for (let gx = 0; gx < 2 * C; gx++) {
+			const dx = gx + 0.5 - C;
+			const dy = gy + 0.5 - C;
+			const d = Math.hypot(dx, dy);
+			if (d < R_IN || d >= R_OUT) continue;
+			const t = (Math.atan2(dx, -dy) / (2 * Math.PI) + 1) % 1;
+			blocks.push({ x: gx * B, y: gy * B, t });
+		}
+	}
+	const p = $derived(Math.min(1, Math.max(0, progress)));
 
 	let editing = $state(false);
 	let draft = $state('');
@@ -49,9 +64,8 @@
 </script>
 
 <div class="dial" class:running style:--ring={color ?? 'var(--muted)'}>
-	<svg viewBox="0 0 200 200" aria-hidden="true">
-		<circle class="track" cx="100" cy="100" r={R}/>
-		<circle class="bar" cx="100" cy="100" r={R} stroke-dasharray={C} stroke-dashoffset={offset} transform="rotate(-90 100 100)"/>
+	<svg viewBox="0 0 200 200" shape-rendering="crispEdges" aria-hidden="true">
+		{#each blocks as b, i (i)}<rect x={b.x} y={b.y} width={B} height={B} class:on={b.t < p} />{/each}
 	</svg>
 	<div class="center">
 		<span class="caption">{caption}</span>
@@ -80,21 +94,20 @@
 <style>
 	.dial { position: relative; width: var(--dial-size, min(68vw, 34dvh, 300px)); aspect-ratio: 1; margin: 0 auto; }
 	svg { width: 100%; height: 100%; display: block; }
-	circle { fill: none; stroke-width: 7; }
-	.track { stroke: var(--line); }
-	.bar { stroke: var(--ring); stroke-linecap: round; transition: stroke-dashoffset .3s linear, stroke var(--dur); }
+	rect { fill: var(--line); transition: fill var(--dur-fast) steps(1, end); }
+	rect.on { fill: var(--ring); }
 	.center { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 4px; }
-	.caption { font-size: 13px; color: var(--muted); letter-spacing: .02em; }
-	.digits { font-size: clamp(40px, min(14vw, 7dvh), 60px); font-weight: 300; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; line-height: 1; }
-	button.digits { color: inherit; padding: 0 4px; border-radius: var(--r-sm); cursor: text; }
-	button.digits:hover { background: var(--soft); }
-	input.edit { width: 4ch; text-align: center; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--card); color: var(--ink); font-family: inherit; outline: none; padding: 0; }
-	input.edit:focus-visible { border-color: var(--ink); }
-	input.edit[aria-invalid=true] { border-color: var(--danger); }
+	.caption { font-family: var(--font-pixel); font-size: 14px; color: var(--muted); letter-spacing: .02em; }
+	.digits { font-family: var(--font-pixel); font-size: clamp(42px, min(15vw, 7.5dvh), 64px); font-weight: 500; font-variant-numeric: tabular-nums; letter-spacing: 0; line-height: 1; }
+	button.digits { color: inherit; padding: 0 4px; cursor: text; --fill: transparent; --px: 2px; --frame: var(--fill); border: var(--px) solid transparent; background: var(--pxr); }
+	button.digits:hover { --fill: var(--soft); }
+	input.edit { width: 4ch; text-align: center; --frame: var(--line); border: var(--px) solid transparent; --fill: var(--card); background: var(--pxr); color: var(--ink); font-family: var(--font-pixel); outline: none; padding: 0; }
+	input.edit:focus-visible { --frame: var(--ink); }
+	input.edit[aria-invalid=true] { --frame: var(--danger); }
 	.err { font-size: 12px; color: var(--danger); min-height: 8px; }
 	.digits small { font-size: .45em; color: var(--muted); letter-spacing: 0; }
 	.dots { display: flex; gap: 6px; height: 8px; margin-top: 4px; }
-	.dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--line); }
+	.dots i { width: 7px; height: 7px; clip-path: var(--notch1); background: var(--line); }
 	.dots i.on { background: var(--ring); }
-	@media (prefers-reduced-motion: reduce) { .bar { transition: none; } }
+	@media (prefers-reduced-motion: reduce) { rect { transition: none; } }
 </style>

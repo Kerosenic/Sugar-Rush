@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PixelIcon from '#lib/PixelIcon.svelte';
 	// Time: pomodoro + stopwatch with user-defined tiers. One screen, no scrolling on a phone.
 	import Dial from '#lib/focus/Dial.svelte';
 	import { display } from '#lib/focus/display.svelte.ts';
@@ -63,11 +64,11 @@
 		{#if pip.supported}
 			<button class="icon-btn tap" data-testid="pip-toggle" aria-pressed={pip.open} aria-label={pip.open ? 'Close floating timer' : 'Floating timer'}
 				title={pip.open ? 'Close floating timer' : 'Floating timer (stays on top)'} onclick={() => void pip.toggle()}>
-				<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.5"/><rect x="12" y="11.5" width="6.5" height="5" rx="1" fill={pip.open ? 'currentColor' : 'none'}/></svg>
+				<PixelIcon name={pip.open ? 'pip-on' : 'pip'} size={20} />
 			</button>
 		{/if}
 		<button class="icon-btn tap" aria-label="Timer settings" title="Timer settings" onclick={() => (settingsOpen = true)}>
-			<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h8M17.5 8H20M4 16h2.5M12 16h8"/><path d="M15 5.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zM9.5 13.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5z"/></svg>
+			<PixelIcon name="sliders" size={20} />
 		</button>
 	</header>
 
@@ -95,20 +96,20 @@
 	<div class="controls">
 		<button class="icon-btn tap" aria-label={pomodoro ? 'Reset' : 'Stop'} title={pomodoro ? 'Reset' : 'Stop and save'} disabled={f.idle} onclick={() => f.reset()}>
 			{#if pomodoro}
-				<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.5-5.8"/><path d="M4 4v4.5h4.5"/></svg>
+				<PixelIcon name="restart" size={20} />
 			{:else}
-				<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+				<PixelIcon name="stop" size={18} />
 			{/if}
 		</button>
 		<button class="main tap" aria-label={t.running ? 'Pause' : buying ? 'Buy free time' : 'Start'} title={buying ? 'Buy free time' : undefined} onclick={main}>
 			{#if t.running}
-				<svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/></svg>
+				<PixelIcon name="pause" size={26} />
 			{:else}
-				<svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>
+				<PixelIcon name="play" size={26} />
 			{/if}
 		</button>
 		<button class="icon-btn tap" class:hide={!pomodoro} aria-hidden={!pomodoro} tabindex={pomodoro ? 0 : -1} aria-label="Skip" title="Skip to next phase" onclick={() => f.skip()}>
-			<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l8 6-8 6z"/><path d="M18 6v12"/></svg>
+			<PixelIcon name="skip" size={20} />
 		</button>
 	</div>
 
@@ -148,7 +149,7 @@
 	.buy { display: grid; gap: 10px; padding: 12px 14px; }
 	.controls { display: flex; align-items: center; justify-content: center; gap: 28px; }
 	.controls .icon-btn:disabled { opacity: .4; cursor: default; }
-	.main { width: 68px; height: 68px; border-radius: 50%; display: grid; place-items: center; background: var(--ink); color: var(--on-ink); }
+	.main { width: 68px; height: 68px; display: grid; place-items: center; --fill: var(--ink); --frame: var(--fill); border: var(--px) solid transparent; background: var(--pxr); color: var(--on-ink); }
 	.hide { visibility: hidden; }
 	.notice.row { gap: 8px; font-size: 13px; }
 	.link { color: inherit; text-decoration: underline; text-underline-offset: 3px; min-height: 32px; }

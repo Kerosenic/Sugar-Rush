@@ -164,9 +164,9 @@
 	.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px 16px; }
 	.pt { display: flex; align-items: center; gap: 10px; font-size: 14px; }
 	.pt span { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-	.pt i { width: 10px; height: 10px; border-radius: 50%; flex: none; }
-	.pt input { width: 88px; flex: none; min-height: 40px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--soft); padding: 0 10px; font-size: 16px; text-align: right; outline: none; font-variant-numeric: tabular-nums; }
-	.pt input:focus-visible { border-color: var(--ink); background: var(--input-focus); }
+	.pt i { width: 10px; height: 10px; clip-path: var(--notch1); flex: none; }
+	.pt input { width: 88px; flex: none; min-height: 40px; --px: 1px; --frame: var(--line); border: var(--px) solid transparent; --fill: var(--soft); background: var(--pxr); padding: 0 10px; font-size: 16px; text-align: right; outline: none; font-variant-numeric: tabular-nums; }
+	.pt input:focus-visible { --frame: var(--ink); --fill: var(--input-focus); }
 	.grid + .notice { margin-top: 12px; }
 	.link { color: var(--pink-ink); font-weight: 500; text-decoration: underline; text-underline-offset: 3px; }
 	.notice.row { gap: 12px; }

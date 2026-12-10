@@ -119,16 +119,16 @@
 	header, .status-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 	h2, .empty, .help { margin: 0; }
 	.filters { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
-	input, select, textarea { width: 100%; min-width: 0; min-height: 44px; padding: 8px 12px; font: inherit; font-size: 16px; color: var(--ink); background: var(--soft); border: 1px solid var(--line); border-radius: var(--r-sm); }
+	input, select, textarea { width: 100%; min-width: 0; min-height: 44px; padding: 8px 12px; font: inherit; font-size: 16px; color: var(--ink); --fill: var(--soft); background: var(--pxr); --px: 1px; --frame: var(--line); border: var(--px) solid transparent; }
 	textarea { resize: vertical; }
 	.tags { display: flex; gap: 8px; flex-wrap: wrap; }
-	.tag, .filter { border: 1px solid var(--line); border-radius: 999px; font-size: 14px; }
-	.tag { display: flex; align-items: center; gap: 8px; max-width: 100%; min-height: 44px; padding: 5px 13px; background: var(--soft); text-align: start; }
+	.tag, .filter { --px: 1px; --frame: var(--line); border: var(--px) solid transparent; font-size: 14px; --fill: transparent; background: var(--pxr); }
+	.tag { display: flex; align-items: center; gap: 8px; max-width: 100%; min-height: 44px; padding: 5px 13px; --fill: var(--soft); text-align: start; }
 	.tag span { overflow-wrap: anywhere; }
 	.tag small { color: var(--muted); font-variant-numeric: tabular-nums; }
 	.filter { min-height: 36px; padding: 4px 10px; color: var(--muted); }
-	.filter[aria-pressed=true] { background: var(--ink); border-color: var(--ink); color: var(--on-ink); }
+	.filter[aria-pressed=true] { --fill: var(--ink); --frame: var(--ink); color: var(--on-ink); }
 	.grow { flex: 1; }
 	.btn:disabled { opacity: .45; }
-	@media (hover: hover) { .tag:hover { border-color: var(--ink); } }
+	@media (hover: hover) { .tag:hover { --frame: var(--ink); } }
 </style>

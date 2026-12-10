@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PixelIcon from '#lib/PixelIcon.svelte';
 	import { tick } from 'svelte';
 	import type { Task } from '#lib/api.ts';
 	import { store } from '#lib/store.svelte.ts';
@@ -50,7 +51,7 @@
 	<div class="controls">
 		<button type="button" class="trigger" bind:this={trigger} aria-expanded={expanded} aria-controls={expanded ? resultsId : undefined} onclick={toggle}>
 			<span>{value ? 'Change linked task' : 'Linked task'}</span>
-			<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+			<PixelIcon name="chevron-down" size={16} />
 		</button>
 		{#if value}<button type="button" class="clear" onclick={() => change(null)}>Unlink</button>{/if}
 	</div>
@@ -77,13 +78,13 @@
 <style>
 	.task-link, .picker { display: grid; grid-template-columns: minmax(0,1fr); gap: 6px; }
 	.controls { display: flex; flex-wrap: wrap; gap: 8px; }
-	.trigger, .clear { min-height: 40px; padding: 4px 12px; border-radius: 999px; font-size: 14px; }
-	.trigger { display: flex; align-items: center; gap: 6px; background: var(--pink-soft); border: 1px solid var(--pink-line); color: var(--pink-ink); }
-	.trigger[aria-expanded=true] svg { transform: rotate(180deg); }
+	.trigger, .clear { min-height: 40px; padding: 4px 12px; --px: 1px; --fill: transparent; --frame: transparent; border: var(--px) solid transparent; background: var(--pxr); font-size: 14px; }
+	.trigger { display: flex; align-items: center; gap: 6px; --fill: var(--pink-soft); --frame: var(--pink-line); color: var(--pink-ink); }
+	.trigger[aria-expanded=true] :global(svg) { transform: rotate(180deg); }
 	.clear { color: var(--muted); }
 	.linked { color: var(--pink-ink); font-size: 14px; overflow-wrap: anywhere; word-break: break-word; }
 	.detail { justify-self: start; text-align: start; min-height: 40px; text-decoration: underline; text-underline-offset: 3px; }
-	input { width: 100%; min-height: 44px; padding: 6px 12px; background: var(--soft); border: 1px solid var(--line); border-radius: var(--r-sm); color: var(--ink); font-size: 16px; }
+	input { width: 100%; min-height: 44px; padding: 6px 12px; --fill: var(--soft); background: var(--pxr); --px: 1px; --frame: var(--line); border: var(--px) solid transparent; color: var(--ink); font-size: 16px; }
 	.results { max-height: min(265px, 38dvh); overflow: auto; border: 1px solid var(--line); border-radius: var(--r-sm); }
 	.option { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 7px 10px; text-align: start; border-bottom: 1px solid var(--line); }
 	.option:last-child { border-bottom: 0; }

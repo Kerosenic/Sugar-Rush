@@ -1,15 +1,21 @@
+# Starts the Sugar Rush server (if it is not already running) and opens it in an app window.
+# Used by the desktop shortcut that scripts/Install-Sugar-Rush.ps1 creates.
 $ErrorActionPreference = 'Stop'
 
 $projectRoot = Split-Path -Parent $PSScriptRoot
+$serverDir = Join-Path $projectRoot 'server'
+$publicDir = Join-Path $projectRoot 'web\build'
 $dataRoot = Join-Path $env:LOCALAPPDATA 'Candy'
-$dbPath = Join-Path $dataRoot 'candy.db'
-$apiUrl = 'http://127.0.0.1:3000/api/health'
-$webUrl = 'http://localhost:5173'
+$logPath = Join-Path $dataRoot 'server.log'
+$port = if ($env:PORT) { $env:PORT } else { '3000' }
+$appUrl = "http://127.0.0.1:$port"
+$healthUrl = "$appUrl/api/health"
 
-New-Item -ItemType Directory -Force -Path $dataRoot | Out-Null
-$env:CANDY_DB = $dbPath
-$env:HOST = '127.0.0.1'
-$env:PORT = '3000'
+function Show-Error([string]$message) {
+	Add-Type -AssemblyName System.Windows.Forms
+	[System.Windows.Forms.MessageBox]::Show($message, 'Sugar Rush', 'OK', 'Error') | Out-Null
+	exit 1
+}
 
 function Test-Endpoint([string]$url) {
 	try {
@@ -20,36 +26,39 @@ function Test-Endpoint([string]$url) {
 	}
 }
 
-if (-not (Test-Endpoint $apiUrl)) {
-	Start-Process -FilePath $env:ComSpec -ArgumentList '/c', 'pnpm --dir server dev' -WorkingDirectory $projectRoot -WindowStyle Hidden
-}
-
-$apiReady = $false
-for ($attempt = 0; $attempt -lt 60; $attempt++) {
-	if (Test-Endpoint $apiUrl) {
-		$apiReady = $true
-		break
+if (-not (Test-Endpoint $healthUrl)) {
+	if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
+		Show-Error 'Node.js was not found. Install Node 24 from https://nodejs.org and run Install-Windows.cmd again.'
 	}
-	Start-Sleep -Seconds 1
-}
-if (-not $apiReady) {
-	throw "Sugar Rush API did not start. Check whether port 3000 is available."
-}
-
-if (-not (Test-Endpoint $webUrl)) {
-	Start-Process -FilePath $env:ComSpec -ArgumentList '/c', 'pnpm dev -- --host 127.0.0.1 --port 5173 --strictPort' -WorkingDirectory (Join-Path $projectRoot 'web') -WindowStyle Hidden
-}
-
-$webReady = $false
-for ($attempt = 0; $attempt -lt 60; $attempt++) {
-	if (Test-Endpoint $webUrl) {
-		$webReady = $true
-		break
+	if (-not (Test-Path (Join-Path $publicDir 'index.html'))) {
+		Show-Error 'Sugar Rush is not built yet. Double-click Install-Windows.cmd in the Sugar Rush folder first.'
 	}
-	Start-Sleep -Seconds 1
-}
-if (-not $webReady) {
-	throw "Sugar Rush web app did not start. Check whether port 5173 is available."
+
+	New-Item -ItemType Directory -Force -Path $dataRoot | Out-Null
+	$env:NODE_ENV = 'production'
+	$env:HOST = '127.0.0.1'
+	$env:PORT = $port
+	$env:CANDY_DB = Join-Path $dataRoot 'candy.db'
+	$env:CANDY_PUBLIC = $publicDir
+	if (-not $env:TZ_APP) {
+		# The local IANA timezone decides when a new day starts for the jar, streaks and the time log
+		$env:TZ_APP = (& node -p 'Intl.DateTimeFormat().resolvedOptions().timeZone').Trim()
+	}
+
+	Start-Process -FilePath $env:ComSpec -ArgumentList '/c', "node src\index.ts > `"$logPath`" 2>&1" -WorkingDirectory $serverDir -WindowStyle Hidden
+
+	$ready = $false
+	for ($attempt = 0; $attempt -lt 60; $attempt++) {
+		if (Test-Endpoint $healthUrl) {
+			$ready = $true
+			break
+		}
+		Start-Sleep -Milliseconds 500
+	}
+	if (-not $ready) {
+		Show-Error "Sugar Rush did not start. Check whether port $port is free. Log: $logPath"
+	}
 }
 
-Start-Process $webUrl
+# Open in the default browser
+Start-Process $appUrl
