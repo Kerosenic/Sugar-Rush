@@ -55,9 +55,33 @@ This builds the image and starts Sugar Rush on `http://127.0.0.1:3000`. Data is 
 
 Copy [`.env.example`](.env.example) to `.env` to change the port or the timezone (`TZ_APP`, which decides when a new day starts for the jar, streaks and the time log), then run `docker compose up -d --wait`.
 
-### Windows, without Docker
+### Install with a desktop shortcut (no Docker)
 
-With Node 24 and pnpm installed, run [`scripts/Launch-Sugar-Rush.ps1`](scripts/Launch-Sugar-Rush.ps1) in PowerShell. It starts the API and the web app and keeps the database in your local app data folder.
+You need [Node.js 24 or newer](https://nodejs.org). pnpm is set up for you if it's missing. Get the code with `git clone https://github.com/Kerosenic/Sugar-Rush.git`, or download the ZIP from GitHub (**Code → Download ZIP**) and unzip it somewhere permanent, because the shortcut runs Sugar Rush from that folder.
+
+**Windows**: double-click **`Install-Windows.cmd`** in the Sugar Rush folder. It installs the dependencies, builds the app and puts a **Sugar Rush** shortcut on your desktop and in the Start menu.
+
+**macOS / Linux**: in a terminal, from the Sugar Rush folder, run:
+
+```bash
+bash scripts/install.sh
+```
+
+On macOS this puts a **Sugar Rush** app on your desktop, which you can drag into Applications or the Dock. On Linux it adds Sugar Rush to your app menu and desktop. If your desktop asks, choose *Allow Launching*.
+
+Opening the shortcut starts Sugar Rush in the background on `http://127.0.0.1:3000` (local only) and opens it in your default browser. It picks up your computer's timezone; set `TZ_APP` to override it.
+
+| | Data and server log |
+|---|---|
+| Windows | `%LOCALAPPDATA%\Candy` |
+| macOS | `~/Library/Application Support/Sugar Rush` |
+| Linux | `~/.local/share/sugar-rush` |
+
+- **Update**: `git pull` (or download the new ZIP into the same folder), then run the installer again. Your data is kept.
+- **Uninstall**: delete the shortcut(s) and the Sugar Rush folder. Delete the data folder above as well if you want to remove your tasks.
+- **Stop the server**: it keeps running after you close the browser tab, so the next launch is instant. End the `node` process in Task Manager / Activity Monitor, or restart your computer.
+
+Using Docker instead? Open `http://127.0.0.1:3000` in Chrome or Edge and choose **Install Sugar Rush** from the address bar or menu to get a desktop shortcut.
 
 ### Security note
 
