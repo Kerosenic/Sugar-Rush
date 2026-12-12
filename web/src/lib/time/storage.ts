@@ -64,7 +64,8 @@ function write<T>(key: string, value: T, at: number) {
 
 export function cachedConfig(): Config | null {
 	const value = read<Config>(configKey)?.value;
-	if (!value || !value.settings || !Array.isArray(value.categories) || !Array.isArray(value.tags)) return null;
+	// Configs cached before per-weekday sleep lack `settings.sleep`: refetch instead
+	if (!value || !Array.isArray(value.settings?.sleep) || !Array.isArray(value.categories) || !Array.isArray(value.tags)) return null;
 	if (value.time_zone) {
 		try {
 			const today = new Intl.DateTimeFormat('en-CA', { timeZone: value.time_zone, year:'numeric',month:'2-digit',day:'2-digit' }).format(new Date());

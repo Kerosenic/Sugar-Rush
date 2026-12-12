@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
-import { entries, settings, tags, writeEntry } from './entries.ts';
-import { id, mergeLegacyTags, prefsSchema, storedSchema, tagSchema } from './model.ts';
+import { entries, saveSettings, settings, tags, writeEntry } from './entries.ts';
+import { id, mergeLegacyTags, NO_SLEEP, prefsSchema, storedSchema, tagSchema } from './model.ts';
 import { categoryBackup, exportCategories, restoreCategories } from './categories.ts';
 
 // Backups written before the tag merge: tags carry a person/place `kind`, entries carry `people` and `location`
@@ -20,8 +20,11 @@ function upgradeLegacy(value: unknown) {
 	return { ...value, ...mergeLegacyTags(legacy.data.tags, legacy.data.entries) };
 }
 
+// Backups from before per-weekday sleep carry one sleep_start/sleep_end pair: import them with no sleep set
+const legacySettings = z.strictObject({ unit_min: z.unknown(), sleep_start: z.number(), sleep_end: z.number() })
+	.transform(({ unit_min }) => ({ unit_min, sleep: [...NO_SLEEP] }));
 export const timeBackup = z.preprocess(upgradeLegacy, z.strictObject({
-	settings: prefsSchema, tags: z.array(tagSchema), entries: z.array(storedSchema),
+	settings: z.preprocess((v) => legacySettings.safeParse(v).data ?? v, prefsSchema), tags: z.array(tagSchema), entries: z.array(storedSchema),
 	// Older backups lack this section: keep the current categories on restore
 	categories: z.array(categoryBackup).max(100).optional()
 }));
@@ -34,6 +37,5 @@ export function restoreTime(db: DatabaseSync, time: z.infer<typeof timeBackup>) 
 	const insert = db.prepare('INSERT INTO time_tag(id,name,description,archived) VALUES(?,?,?,?)');
 	for (const t of time.tags) insert.run(t.id,t.name,t.description,Number(t.archived));
 	for (const e of time.entries) writeEntry(db,e);
-	const { unit_min,sleep_start,sleep_end } = time.settings;
-	db.prepare('UPDATE time_settings SET unit_min=?,sleep_start=?,sleep_end=? WHERE id=1').run(unit_min,sleep_start,sleep_end);
+	saveSettings(db, time.settings);
 }

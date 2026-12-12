@@ -9,6 +9,8 @@ export interface GameSettings {
 	work_rate: number;
 	/** Points per bought minute of free time (up to three decimals) */
 	price_per_min: number;
+	/** Most points kept into a new day; anything above expires at the day's start */
+	carry_cap: number;
 	/** Task tier id -> points */
 	tier_points: Record<string, number>;
 	updated_at: string;
@@ -26,14 +28,14 @@ export interface GameSnapshot {
 export type GameEventInput =
 	| { id: string; kind: 'buy'; minutes: number; cost_milli: number; date: string; minute: number }
 	| { id: string; kind: 'spend'; seconds: number; ref: string; date: string; minute: number };
-export type EventKind = 'task' | 'subtask' | 'task_reverse' | 'task_adjust' | 'work' | 'buy' | 'spend';
+export type EventKind = 'task' | 'subtask' | 'task_reverse' | 'task_adjust' | 'work' | 'buy' | 'spend' | 'expire';
 export interface LedgerEvent {
 	seq: number; id: string; kind: EventKind; points_milli: number; bank_sec: number; ref: string | null;
 	date: string; minute: number; created_at: string; title: string | null;
 }
 
 export const DEFAULT_GAME_SETTINGS: GameSettings = {
-	enabled: false, default_points: 10, subtask_bonus: 5, work_rate: 0.2, price_per_min: 1, tier_points: {}, updated_at: '1970-01-01T00:00:00.000Z'
+	enabled: false, default_points: 10, subtask_bonus: 5, work_rate: 0.2, price_per_min: 1, carry_cap: 100, tier_points: {}, updated_at: '1970-01-01T00:00:00.000Z'
 };
 
 export const game = {

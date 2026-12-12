@@ -1,5 +1,7 @@
-# Starts the Sugar Rush server (if it is not already running) and opens it in the default browser.
-# Used by the desktop shortcut that scripts/Install-Sugar-Rush.ps1 creates.
+# Starts the Sugar Rush server in the background if it is not already running.
+# Runs at Windows login (Startup folder entry created by scripts/Install-Sugar-Rush.ps1).
+# Pass -Open to also open the app in the default browser.
+param([switch]$Open)
 $ErrorActionPreference = 'Stop'
 
 $projectRoot = Split-Path -Parent $PSScriptRoot
@@ -7,7 +9,9 @@ $serverDir = Join-Path $projectRoot 'server'
 $publicDir = Join-Path $projectRoot 'web\build'
 $dataRoot = Join-Path $env:LOCALAPPDATA 'Candy'
 $logPath = Join-Path $dataRoot 'server.log'
-$firstPort = if ($env:PORT) { [int]$env:PORT } else { 3000 }
+# Fixed port so the desktop link always points at the same address (3000 is left to the dev server)
+$port = if ($env:PORT) { [int]$env:PORT } else { 3080 }
+$url = "http://localhost:$port"
 
 function Show-Error([string]$message) {
 	Add-Type -AssemblyName System.Windows.Forms
@@ -37,22 +41,9 @@ function Test-PortInUse([int]$port) {
 	}
 }
 
-# Reuse a running Sugar Rush, otherwise take the first free port
-$port = $null
-$freePort = $null
-for ($candidate = $firstPort; $candidate -lt $firstPort + 10; $candidate++) {
-	if (Test-SugarRush $candidate) {
-		$port = $candidate
-		break
-	}
-	if ($null -eq $freePort -and -not (Test-PortInUse $candidate)) {
-		$freePort = $candidate
-	}
-}
-
-if ($null -eq $port) {
-	if ($null -eq $freePort) {
-		Show-Error "Ports $firstPort to $($firstPort + 9) are all in use. Close other programs using them and try again."
+if (-not (Test-SugarRush $port)) {
+	if (Test-PortInUse $port) {
+		Show-Error "Port $port is used by another program, so Sugar Rush cannot start. Close that program and sign in again, or set the PORT environment variable and run Install-Windows.cmd again."
 	}
 	if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
 		Show-Error 'Node.js was not found. Install Node 24 from https://nodejs.org and run Install-Windows.cmd again.'
@@ -61,7 +52,6 @@ if ($null -eq $port) {
 		Show-Error 'Sugar Rush is not built yet. Double-click Install-Windows.cmd in the Sugar Rush folder first.'
 	}
 
-	$port = $freePort
 	New-Item -ItemType Directory -Force -Path $dataRoot | Out-Null
 	$env:NODE_ENV = 'production'
 	$env:HOST = '127.0.0.1'
@@ -88,5 +78,4 @@ if ($null -eq $port) {
 	}
 }
 
-# Open in the default browser
-Start-Process "http://127.0.0.1:$port"
+if ($Open) { Start-Process $url }

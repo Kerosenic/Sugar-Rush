@@ -1,15 +1,25 @@
 // Focus timer state: pomodoro + stopwatch. Everything is persisted in localStorage so a reload resumes the run,
 // and elapsed time is always derived from the wall clock (Date.now()), never from counting ticks.
-// Finished focus runs and stopped stopwatches go to a local outbox that is pushed to /api/focus/sessions.
+// Finished runs (focus, Work stopwatch, and breaks) go to a local outbox that is pushed to /api/focus/sessions; the server
+// also writes each one into the time journal. Runs use task tiers; picking a top-level task makes its tier the run's tier.
+// Crafts are journal tags, kept selected from run to run.
 // With game mode on, short/long breaks and Break-mode stopwatch runs use bought free time (see docs/01-prd.md, Game mode).
 import { ApiError, errorText } from '#lib/api.ts';
 import { gameStore } from '#lib/game/game.svelte.ts';
 import { askNotify, audio, chime, notify, prefs, ring } from './alarm.ts';
-import { DEFAULT_SETTINGS, focus, journalTime, type FocusConfig, type FocusSession, type FocusSettings, type FocusStats, type FocusTier, type Totals } from './client.ts';
+import { store } from '#lib/store.svelte.ts';
+import { invalidateJournal } from '#lib/time/storage.ts';
+import { DEFAULT_SETTINGS, focus, journalTime, type FocusConfig, type FocusSession, type FocusSettings, type FocusStats, type Totals } from './client.ts';
 
 export type Mode = 'focus' | 'short' | 'long' | 'stopwatch';
 export interface TimerState {
-	mode: Mode; tierId: string | null;
+	mode: Mode;
+	/** Task tier picked by hand (a picked task's own tier wins) */
+	tierId: number | null;
+	/** Open top-level task the time goes to */
+	taskId: string | null;
+	/** Crafts: journal tag ids, kept from run to run */
+	tags: string[];
 	/** Epoch ms of the current running stretch, null while paused */
 	startedAt: number | null;
 	/** Time banked from earlier stretches of this run */
@@ -48,7 +58,7 @@ const FALLBACK_TZ = 'Asia/Shanghai';
 
 /** Paid-break fields of a fresh run */
 const FRESH = { paid: false, committedMs: 0, runId: null, seq: 0, outOfBank: false } satisfies Partial<TimerState>;
-const IDLE: TimerState = { mode: 'focus', tierId: null, startedAt: null, accumulatedMs: 0, running: false, cycle: 0, runStart: null, swKind: 'work', freeMs: 0, ...FRESH };
+const IDLE: TimerState = { mode: 'focus', tierId: null, taskId: null, tags: [], startedAt: null, accumulatedMs: 0, running: false, cycle: 0, runStart: null, swKind: 'work', freeMs: 0, ...FRESH };
 
 /** Typed timer minutes: whole minutes 1..180, as "45" or "45:00"; anything else is null */
 export function parseMinutes(raw: string): number | null {
@@ -79,6 +89,21 @@ function save(key: string, value: unknown) {
 	try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* Quota: in-memory state still works */ }
 }
 
+/** Timer state saved by older versions: timer-tier ids were strings */
+function loadTimer(): TimerState {
+	const t = load<TimerState>(K_TIMER, IDLE);
+	return {
+		...t, tierId: typeof t.tierId === 'number' ? t.tierId : null, taskId: typeof t.taskId === 'string' ? t.taskId : null,
+		tags: Array.isArray(t.tags) ? t.tags.filter((x) => typeof x === 'string') : []
+	};
+}
+/** Outbox items queued by older versions carry a timer-tier id string: send them untiered */
+function loadOutbox(): Pending[] {
+	return loadList<Pending>(K_OUTBOX).map((p) => typeof p.session.tier_id === 'string' || !Array.isArray(p.session.tags)
+		? { ...p, session: { ...p.session, tier_id: null, task_id: p.session.task_id ?? null, tags: [] } } : p);
+}
+const nextDay = (date: string) => new Date(Date.parse(date + 'T00:00:00Z') + 86400000).toISOString().slice(0, 10);
+
 /** Monday..Sunday of the week containing a YYYY-MM-DD date */
 export function weekOf(date: string): string[] {
 	const d = new Date(date + 'T00:00:00Z');
@@ -87,7 +112,6 @@ export function weekOf(date: string): string[] {
 }
 
 class FocusStore {
-	tiers = $state<FocusTier[]>([]);
 	settings = $state<FocusSettings>(DEFAULT_SETTINGS);
 	timeZone = $state(FALLBACK_TZ);
 	timer = $state<TimerState>(IDLE);
@@ -98,6 +122,13 @@ class FocusStore {
 	error = $state('');
 	now = $state(Date.now());
 
+	/** The picked task, while it is still an open top-level task */
+	task = $derived.by(() => {
+		const t = this.timer.taskId ? store.tasks[this.timer.taskId] : undefined;
+		return t && !t.deleted_at && !t.parent_id && t.status !== 'done' && t.status !== 'cancelled' ? t : undefined;
+	});
+	/** The run's tier: the picked task's, else the one picked by hand */
+	tierId = $derived(this.timer.taskId && store.tasks[this.timer.taskId] ? store.tasks[this.timer.taskId].tier : this.timer.tierId);
 	elapsedMs = $derived(elapsedAt(this.timer, this.now));
 	durationMs = $derived(this.timer.mode === 'stopwatch' ? 0 : this.minutesOf(this.timer.mode) * 60_000);
 	today = $derived(journalTime(this.now, this.timeZone).date);
@@ -118,7 +149,7 @@ class FocusStore {
 	view = $derived.by((): FocusStats | null => {
 		const base = this.stats;
 		if (!base) return null;
-		const pending = this.outbox.filter((p) => !p.error).map((p) => p.session);
+		const pending = this.outbox.filter((p) => !p.error && p.session.kind !== 'break').map((p) => p.session);
 		if (!pending.length) return base;
 		const week = weekOf(base.date);
 		const add = (t: Totals, s: FocusSession) => {
@@ -129,9 +160,8 @@ class FocusStore {
 		};
 		const copy: FocusStats = $state.snapshot(base) as FocusStats;
 		for (const s of pending) {
-			// A tier missing from stats was deleted: its time is not shown anywhere
-			const t = s.tier_id ? copy.tiers.find((x) => x.id === s.tier_id) : copy.untiered;
-			if (t) add(t, s);
+			// A tier missing from stats was deleted while offline: the server files it as untiered
+			add((s.tier_id !== null ? copy.tiers.find((x) => x.id === s.tier_id) : undefined) ?? copy.untiered, s);
 		}
 		return copy;
 	});
@@ -154,15 +184,14 @@ class FocusStore {
 
 	private readLocal() {
 		const cfg = load<Partial<FocusConfig> & { pending?: boolean }>(K_CONFIG, {});
-		if (Array.isArray(cfg.tiers)) this.tiers = cfg.tiers;
 		if (cfg.settings) this.settings = { ...DEFAULT_SETTINGS, ...cfg.settings };
 		if (cfg.time_zone) this.timeZone = cfg.time_zone;
 		this.settingsPending = !!cfg.pending;
-		this.timer = load<TimerState>(K_TIMER, IDLE);
-		this.outbox = loadList<Pending>(K_OUTBOX);
+		this.timer = loadTimer();
+		this.outbox = loadOutbox();
 	}
 	private cacheConfig() {
-		save(K_CONFIG, { tiers: this.tiers, settings: this.settings, time_zone: this.timeZone, pending: this.settingsPending });
+		save(K_CONFIG, { settings: this.settings, time_zone: this.timeZone, pending: this.settingsPending });
 	}
 
 	/** Start ticking, load config/stats, resume the outbox. Returns the cleanup for onMount. */
@@ -176,8 +205,8 @@ class FocusStore {
 		const resume = () => { this.now = Date.now(); this.check(false); void this.flush(); void this.refreshStats(); };
 		const visible = () => { if (!document.hidden) resume(); };
 		const storage = (e: StorageEvent) => {
-			if (e.key === K_TIMER) this.timer = load<TimerState>(K_TIMER, IDLE);
-			if (e.key === K_OUTBOX) this.outbox = loadList<Pending>(K_OUTBOX);
+			if (e.key === K_TIMER) this.timer = loadTimer();
+			if (e.key === K_OUTBOX) this.outbox = loadOutbox();
 			if (e.key === K_CONFIG) this.readLocal();
 		};
 		const retry = setInterval(() => void this.flush(), 30_000);
@@ -199,11 +228,9 @@ class FocusStore {
 	async loadConfig() {
 		try {
 			const c = await focus.config();
-			this.tiers = c.tiers;
 			// A typed duration still waiting for the server wins over the server copy
 			if (!this.settingsPending) this.settings = c.settings;
 			if (c.time_zone) this.timeZone = c.time_zone;
-			if (this.timer.tierId && !this.tiers.some((t) => t.id === this.timer.tierId)) this.set({ tierId: null });
 			this.cacheConfig();
 			this.error = '';
 			if (this.settingsPending) void this.pushSettings();
@@ -275,7 +302,7 @@ class FocusStore {
 		const wasFocus = t.mode === 'focus';
 		// Ids derived from the phase end: tabs that complete the same phase at once record and bill it only once
 		const phase = Math.round(end);
-		if (wasFocus) this.record(t, Math.round(this.durationMs / 1000), `focus_${phase}`);
+		this.record(t, Math.round(this.durationMs / 1000), `${wasFocus ? 'focus' : 'break'}_${phase}`);
 		const cycle = wasFocus ? t.cycle + 1 : t.cycle;
 		const next: Mode = wasFocus ? (cycle % this.settings.long_every === 0 ? 'long' : 'short') : 'focus';
 		// Only a focus that ran out naturally earns a free short break, locked to the current short length
@@ -297,16 +324,20 @@ class FocusStore {
 		if (auto) this.check(false);
 	}
 
-	/** Queue a session (focus or Work-mode stopwatch only; breaks are never recorded) */
+	/**
+	 * Queue a session for the stats and the journal. Breaks are recorded too (the server logs them under the break
+	 * tier), but never count as focus time or earn work points.
+	 */
 	private record(t: TimerState, durationSec: number, id: string = crypto.randomUUID()) {
-		if (t.mode !== 'focus' && t.mode !== 'stopwatch') return;
-		if (t.mode === 'stopwatch' && t.swKind === 'break') return;
 		if (durationSec < 1 || t.runStart === null) return;
 		const { date, minute } = journalTime(t.runStart, this.timeZone);
-		const session: FocusSession = {
-			id, tier_id: t.tierId, kind: t.mode, date, start_min: minute, duration_sec: Math.min(86400, durationSec)
-		};
-		const outbox = loadList<Pending>(K_OUTBOX);
+		const isBreak = t.mode === 'short' || t.mode === 'long' || (t.mode === 'stopwatch' && t.swKind === 'break');
+		const task = t.taskId ? store.tasks[t.taskId] : undefined;
+		const span = { date, start_min: minute, duration_sec: Math.min(86400, durationSec) };
+		const session: FocusSession = isBreak
+			? { id, kind: 'break', tier_id: null, task_id: null, tags: [], ...span }
+			: { id, kind: t.mode === 'focus' ? 'focus' : 'stopwatch', tier_id: task ? task.tier : t.tierId, task_id: t.taskId, tags: [...t.tags], ...span };
+		const outbox = loadOutbox();
 		if (outbox.some((p) => p.session.id === id)) { this.outbox = outbox; return; }
 		this.outbox = [...outbox, { session }];
 		save(K_OUTBOX, this.outbox);
@@ -325,11 +356,13 @@ class FocusStore {
 				try {
 					await focus.addSession(item.session);
 					sent = true;
+					// The server logged the run into the journal: refresh any open or cached day it touched
+					invalidateJournal({ type: 'dates', dates: [item.session.date, nextDay(item.session.date)], tagUsage: true });
 					this.sent = [...this.sent.filter((p) => p.sent_at > gameStore.snapAt), { session: item.session, sent_at: Date.now() }];
-					this.outbox = loadList<Pending>(K_OUTBOX).filter((p) => p.session.id !== item.session.id);
+					this.outbox = loadOutbox().filter((p) => p.session.id !== item.session.id);
 				} catch (err) {
 					if (!(err instanceof ApiError) || !err.status || err.status === 401 || err.status === 408 || err.status === 429 || err.status >= 500) break;
-					this.outbox = loadList<Pending>(K_OUTBOX).map((p) => p.session.id === item.session.id ? { ...p, error: err.message || 'Rejected by the server' } : p);
+					this.outbox = loadOutbox().map((p) => p.session.id === item.session.id ? { ...p, error: err.message || 'Rejected by the server' } : p);
 				}
 				save(K_OUTBOX, this.outbox);
 			}
@@ -371,7 +404,7 @@ class FocusStore {
 
 	toggle() { if (this.timer.running) this.pause(); else this.play(); }
 
-	/** Stop the current run; focus or stopwatch runs of at least a minute are saved */
+	/** Stop the current run; runs of at least a minute are saved (breaks to the journal only) */
 	reset() {
 		const now = Date.now();
 		this.now = now;
@@ -388,9 +421,9 @@ class FocusStore {
 		this.now = now;
 		this.commitUse(now);
 		const t = this.timer;
+		const sec = Math.floor(elapsedAt(t, now) / 1000);
+		if (sec >= MIN_RECORD_SEC) this.record(t, sec);
 		if (t.mode === 'focus') {
-			const sec = Math.floor(elapsedAt(t, now) / 1000);
-			if (sec >= MIN_RECORD_SEC) this.record(t, sec);
 			const cycle = t.cycle + 1;
 			this.set({ mode: cycle % this.settings.long_every === 0 ? 'long' : 'short', cycle, ...STOPPED });
 		} else {
@@ -410,12 +443,14 @@ class FocusStore {
 		this.set({ swKind: kind, ...FRESH });
 	}
 
-	/** Leave a break (out of bought time or not): bill it, drop it without recording, and switch to work */
+	/** Leave a break (out of bought time or not): bill it, log it if it ran a minute, and switch to work */
 	backToWork() {
 		const now = Date.now();
 		this.now = now;
 		this.commitUse(now);
 		const t = this.timer;
+		const sec = Math.floor(elapsedAt(t, now) / 1000);
+		if (sec >= MIN_RECORD_SEC) this.record(t, sec);
 		if (t.mode === 'stopwatch') this.set({ swKind: 'work', ...STOPPED });
 		else this.set({ mode: 'focus', cycle: t.mode === 'long' ? 0 : t.cycle, ...STOPPED });
 	}
@@ -459,34 +494,23 @@ class FocusStore {
 		}
 	}
 
-	selectTier(id: string | null) {
+	/** Pick a tier by hand; this lets go of a picked task */
+	selectTier(id: number | null) {
 		if (this.isBreak) return;
-		this.set({ tierId: id });
+		this.set({ tierId: id, taskId: null });
 	}
 
-	// -- Tiers and settings (server-backed, cached locally)
+	/** Pick a top-level task: the run's tier follows the task's */
+	selectTask(id: string | null) {
+		if (this.isBreak) return;
+		this.set({ taskId: id, tierId: id ? (store.tasks[id]?.tier ?? null) : this.tierId });
+	}
 
-	async createTier(name: string, color: string) {
-		const tier = await focus.createTier({ id: crypto.randomUUID(), name, color });
-		this.tiers = [...this.tiers, tier];
-		this.cacheConfig();
-		if (!this.isBreak) this.set({ tierId: tier.id });
-		void this.refreshStats();
-		return tier;
+	/** Crafts (journal tags) for work runs; they stay picked until changed */
+	setTags(ids: string[]) {
+		this.set({ tags: [...new Set(ids)] });
 	}
-	async updateTier(id: string, name: string, color: string) {
-		const tier = await focus.updateTier(id, { name, color });
-		this.tiers = this.tiers.map((t) => (t.id === id ? tier : t));
-		this.cacheConfig();
-		void this.refreshStats();
-	}
-	async removeTier(id: string) {
-		await focus.removeTier(id);
-		this.tiers = this.tiers.filter((t) => t.id !== id);
-		if (this.timer.tierId === id) this.set({ tierId: null });
-		this.cacheConfig();
-		void this.refreshStats();
-	}
+
 	async saveSettings(s: FocusSettings) {
 		const version = ++this.settingsVersion;
 		const saved = await focus.saveSettings(s);

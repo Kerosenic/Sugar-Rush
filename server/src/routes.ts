@@ -7,13 +7,14 @@ import { z } from 'zod';
 import { tx } from './db.ts';
 import { computeStats } from './stats.ts';
 import { exportTime, restoreTime, timeBackup } from './time/backup.ts';
-import { exportFocus, focusBackup, restoreFocus } from './focus/model.ts';
+import { detachTierSessions, exportFocus, focusBackup, restoreFocus } from './focus/model.ts';
+import { detachTierCategory } from './time/categories.ts';
 import { exportGame, gameBackup, pruneTierPoints, restoreGame } from './game/model.ts';
 import { favoritesBackup, listFavorites, restoreFavorites } from './favorites.ts';
 import { badRequest, notFound } from './lib/errors.ts';
 import { nowISO } from './lib/time.ts';
 import { STATUS, applyChange, changeSchema, changesSince, fieldsSchema, getTask, idSchema, nextPos, parseTitle, subtreeIds, toTask, type TaskRow } from './tasks.ts';
-import { createFlag, createTier, flagInput, hasTier, listTaxonomy, removeFlag, removeTier, restoreTaxonomy, taxonomyBackup, tierInput, updateFlag, updateTier } from './taxonomy.ts';
+import { createFlag, createTier, flagInput, hasTier, listTaxonomy, listTiers, removeFlag, removeTier, restoreTaxonomy, taxonomyBackup, tierInput, updateFlag, updateTier } from './taxonomy.ts';
 
 async function json(c: Context): Promise<Record<string, any>> {
 	const b = await c.req.json().catch(() => ({}));
@@ -118,7 +119,13 @@ export function routes(db: DatabaseSync) {
 		const input = parse(tierInput, await json(c));
 		return c.json(tx(db, () => updateTier(db, c.req.param('id'), input)));
 	});
-	r.delete('/taxonomy/tiers/:id', (c) => c.json(tx(db, () => removeTier(db, c.req.param('id')))));
+	r.delete('/taxonomy/tiers/:id', (c) => c.json(tx(db, () => {
+		const tier = listTiers(db).find((t) => String(t.id) === c.req.param('id'));
+		const result = removeTier(db, c.req.param('id'));
+		// Journal entries and timer sessions under it keep their time, detached from the reusable tier id
+		if (tier) { detachTierCategory(db, tier); detachTierSessions(db, tier); }
+		return result;
+	})));
 	r.post('/taxonomy/flags', async (c) => {
 		const input = parse(flagInput, await json(c));
 		return c.json(tx(db, () => createFlag(db, input)), 201);
@@ -164,12 +171,13 @@ export function routes(db: DatabaseSync) {
 				if (ids.has(it.id) || !applyChange(db, it, { game: false })) throw badRequest('Backup contains duplicate tasks');
 				ids.add(it.id);
 			}
-			if (b.version !== 1) restoreTime(db, b.time);
+			// Tiers first: journal entries may use tier categories, and the focus break tier must exist
 			if (b.version === 3) {
 				restoreTaxonomy(db, b.taxonomy);
 				// Without a game block the current tier values stay, but only for tiers that still exist
 				pruneTierPoints(db);
 			}
+			if (b.version !== 1) restoreTime(db, b.time);
 			if (b.focus) restoreFocus(db, b.focus);
 			if (b.game) restoreGame(db, b.game);
 			// Without a favorites block the current rainbow jar is kept, minus candies whose task is no longer a completed main task

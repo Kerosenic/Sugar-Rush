@@ -1,4 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { restoreOldCategories } from './legacy-categories.ts';
+
+test.beforeEach(async ({ request }) => { await restoreOldCategories(request); });
 
 async function login(page: Page) {
 	await page.goto('/');

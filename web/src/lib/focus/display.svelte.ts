@@ -1,4 +1,5 @@
 // What the timer shows (digits, caption, progress, color), shared by the Time page and the floating mini timer.
+import { taxonomy } from '#lib/taxonomy.svelte.ts';
 import { focusStore as f } from './timer.svelte.ts';
 
 /** Clock text: countdowns round up, stopwatches round down; hours only when needed */
@@ -10,14 +11,15 @@ export function clockText(ms: number, countdown: boolean): string {
 }
 
 class TimerDisplay {
-	tier = $derived(f.timer.tierId ? f.tiers.find((x) => x.id === f.timer.tierId) ?? null : null);
+	/** The run's task tier (a picked task's tier wins) */
+	tier = $derived(taxonomy.tier(f.tierId) ?? null);
 	pomodoro = $derived(f.timer.mode !== 'stopwatch');
 	shownMs = $derived(this.pomodoro ? Math.max(0, f.durationMs - f.elapsedMs) : f.elapsedMs);
 	digits = $derived(clockText(this.shownMs, this.pomodoro));
 	progress = $derived(this.pomodoro ? (f.durationMs ? f.elapsedMs / f.durationMs : 0) : (f.elapsedMs % 60_000) / 60_000);
 	caption = $derived(f.isBreak
 		? (f.timer.mode === 'long' ? 'Long break' : f.timer.mode === 'short' ? 'Short break' : 'Break')
-		: (this.tier?.name ?? (f.timer.mode === 'stopwatch' ? 'Stopwatch' : 'Focus')));
+		: (f.task?.title.trim() || this.tier?.name || (f.timer.mode === 'stopwatch' ? 'Stopwatch' : 'Focus')));
 	/** Ring color: the tier's color while working, neutral on breaks */
 	color = $derived(f.isBreak ? null : (this.tier?.color ?? null));
 }

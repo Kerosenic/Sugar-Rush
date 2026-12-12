@@ -3,6 +3,7 @@
 	import { onMount } from 'svelte';
 	import { errorText } from '#lib/api.ts';
 	import Sheet from '#lib/Sheet.svelte';
+	import { taxonomy } from '#lib/taxonomy.svelte.ts';
 	import AlarmCrop from './AlarmCrop.svelte';
 	import { chime, loadCustom, prefs, removeCustom, ring, savePrefs, stop, type AlarmPrefs } from './alarm.ts';
 	import { focusStore } from './timer.svelte.ts';
@@ -15,6 +16,8 @@
 	let long = $state(initial.long_min);
 	let every = $state(initial.long_every);
 	let auto = $state(initial.auto_start);
+	// Breaks are logged in the journal under this tier; none files them as Untiered
+	let breakTier = $state<number | null>(initial.break_tier);
 	let busy = $state(false);
 	let error = $state('');
 	let sheet: Sheet | undefined = $state();
@@ -28,7 +31,7 @@
 		return stop;
 	});
 
-	const dirty = $derived(work !== initial.work_min || short !== initial.short_min || long !== initial.long_min || every !== initial.long_every || auto !== initial.auto_start);
+	const dirty = $derived(work !== initial.work_min || short !== initial.short_min || long !== initial.long_min || every !== initial.long_every || auto !== initial.auto_start || breakTier !== initial.break_tier);
 	const valid = $derived([work, short, long].every((m) => Number.isInteger(m) && m >= 1 && m <= 180) && Number.isInteger(every) && every >= 2 && every <= 12);
 
 	function setAlarm(p: Partial<AlarmPrefs>) {
@@ -41,7 +44,7 @@
 		busy = true;
 		error = '';
 		try {
-			await focusStore.saveSettings({ work_min: work, short_min: short, long_min: long, long_every: every, auto_start: auto });
+			await focusStore.saveSettings({ work_min: work, short_min: short, long_min: long, long_every: every, auto_start: auto, break_tier: breakTier });
 			sheet?.dismiss(true);
 		} catch (e) {
 			error = errorText(e);
@@ -64,6 +67,12 @@
 		</div>
 		<label>Long break every (focus sessions)<input type="number" inputmode="numeric" min="2" max="12" bind:value={every} required/></label>
 		<label class="check"><input type="checkbox" bind:checked={auto}/> Auto-start the next phase</label>
+		<label>Break tier (breaks are logged under it)
+			<select data-testid="break-tier" value={breakTier === null ? '' : String(breakTier)} onchange={(e) => (breakTier = e.currentTarget.value ? Number(e.currentTarget.value) : null)}>
+				<option value="">None (Untiered)</option>
+				{#each taxonomy.tiers as t (t.id)}<option value={String(t.id)}>{t.name}</option>{/each}
+			</select>
+		</label>
 
 		<div class="group" role="group" aria-label="Alarm">
 			<span>Alarm (this device)</span>
@@ -95,8 +104,8 @@
 <style>
 	.form { display: grid; gap: 16px; }
 	label, .group { display: grid; gap: 6px; font-size: 13px; color: var(--muted); min-width: 0; }
-	input[type=number] { width: 100%; min-width: 0; min-height: 44px; --px: 1px; --frame: var(--line); border: var(--px) solid transparent; --fill: var(--soft); background: var(--pxr); padding: 0 12px; font: inherit; font-size: 16px; color: var(--ink); outline: none; }
-	input[type=number]:focus-visible { --frame: var(--ink); --fill: var(--card); }
+	input[type=number], select { width: 100%; min-width: 0; min-height: 44px; --px: 1px; --frame: var(--line); border: var(--px) solid transparent; --fill: var(--soft); background: var(--pxr); padding: 0 12px; font: inherit; font-size: 16px; color: var(--ink); outline: none; }
+	input[type=number]:focus-visible, select:focus-visible { --frame: var(--ink); --fill: var(--card); }
 	.grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 	.check { display: flex; align-items: center; gap: 10px; font-size: 15px; color: var(--ink); min-height: 44px; }
 

@@ -13,6 +13,8 @@ async function read<T>(response:Promise<Response>|Response):Promise<T> {
 }
 
 const day = '2026-12-06';
+const night = { start: 1350, end: 480 };
+const week = (w: { start: number; end: number } | null = night) => Array.from({ length: 7 }, () => w);
 const block = { date:day, start_min:480, duration_min:40, title:'Reading', category_id:'growth' };
 function api() {
 	const db=openDb(':memory:'), app=createApp(db);
@@ -38,6 +40,7 @@ it('batch adapters retry by source_ref, split midnight, and roll back on either 
 it('sleep fills only uncovered minutes and split preserves totals and review data',async()=>{
 	const {request}=api();
 	const [e]=await read<Entry[]>(request('POST','/time/entries',{...block,start_min:30,happiness:8,custom_weights:[.7,.3,0]}));
+	expect((await request('PUT','/time/settings',{unit_min:10,sleep:week()})).status).toBe(200);
 	const added=await read<Entry[]>(request('POST','/time/sleep/apply?date='+day));
 	expect(added.map(s=>[s.start_min,s.duration_min])).toEqual([[0,30],[70,410],[1350,90]]);
 	expect(await (await request('POST','/time/sleep/apply?date='+day)).json()).toEqual([]);
@@ -47,7 +50,7 @@ it('sleep fills only uncovered minutes and split preserves totals and review dat
 	expect((await request('POST','/time/entries/'+e.id+'/split',{split_at_min:70})).status).toBe(400);
 	const pair=await read<Entry[]>(request('POST','/time/entries/'+e.id+'/split',{split_at_min:47}));
 	expect(pair.map(v=>[v.start_min,v.duration_min,v.note])).toEqual([[30,17,'Review'],[47,23,'Review']]);
-	expect((await request('PUT','/time/settings',{unit_min:15,sleep_start:1350,sleep_end:480})).status).toBe(200);
+	expect((await request('PUT','/time/settings',{unit_min:15,sleep:week()})).status).toBe(200);
 	const stats=await read<ReturnType<typeof summarize>>(request('GET','/time/stats?date='+day));
 	expect(stats.total_min).toBe(570);expect(stats.buckets.sleep).toBe(530);expect(stats.spectrum[0]).toBeCloseTo(28);expect(stats.spectrum.slice(1)).toEqual([12,0]);
 });
@@ -57,7 +60,7 @@ it('v1 preserves the journal, v2 restores it and invalid or previewed imports le
 	const tag=await read<Tag>(request('POST','/time/tags',{name:'Classmate',description:'Old name'}));
 	await request('POST','/time/entries',{...block,tags:[tag.id],happiness:9});
 	await request('PATCH','/time/tags/'+tag.id,{name:'Buddy',description:'New description'});
-	await request('PUT','/time/settings',{unit_min:5,sleep_start:1345,sleep_end:475});
+	await request('PUT','/time/settings',{unit_min:5,sleep:[{start:1345,end:475},null,null,null,null,null,{start:0,end:420}]});
 	const v1={version:1,tasks:[{id:'legacy',title:'Legacy task',updated_at:'2026-12-03T08:00:00.000Z'}]};
 	expect((await request('POST','/import',v1)).status).toBe(200);
 	const data=await read<Backup>(request('GET','/export'));
@@ -112,7 +115,8 @@ it('categories: edit built-ins, create custom ones, protect used ones, and survi
 	expect((await cats()).find(c=>c.id===custom.id)).toMatchObject({archived:true,weights:[0,0,1]});
 
 	const backup=await read<Backup>(request('GET','/export'));
-	expect(backup.time.categories).toHaveLength(1);
+	// The five original built-ins still archived by the v6 migration, plus the custom one
+	expect(backup.time.categories).toHaveLength(6);
 	const fresh=api();
 	expect((await fresh.request('POST','/import',backup)).status).toBe(200);
 	const restored=(await read<{categories:Cat[]}>(fresh.request('GET','/time/config'))).categories;
@@ -159,8 +163,9 @@ it('upgrades a v1 journal database in place',async()=>{
 	`);
 	const { migrateTime } = await import('../src/time/model.ts');
 	migrateTime(db);
-	expect(db.prepare("SELECT value FROM meta WHERE key='time_schema'").get()!.value).toBe(4);
-	expect(db.prepare('SELECT COUNT(*) AS n FROM time_category').get()!.n).toBe(0);
+	expect(db.prepare("SELECT value FROM meta WHERE key='time_schema'").get()!.value).toBe(6);
+	// v6 archives the six original built-ins
+	expect(db.prepare('SELECT COUNT(*) AS n FROM time_category').get()!.n).toBe(6);
 	migrateTime(db);
 });
 
@@ -250,7 +255,7 @@ it('v4 migration merges person and place tags by name and rewrites entry referen
 	insert.run('none', day, 120, 30, JSON.stringify(legacyData([], null)));
 	const { migrateTime } = await import('../src/time/model.ts');
 	migrateTime(db);
-	expect(db.prepare("SELECT value FROM meta WHERE key='time_schema'").get()!.value).toBe(4);
+	expect(db.prepare("SELECT value FROM meta WHERE key='time_schema'").get()!.value).toBe(6);
 	const config = await read<{ tags: Tag[]; tag_usage: Record<string, number> }>(request('GET', '/time/config'));
 	expect(config.tags).toEqual([
 		{ id: 'p-ann', name: 'Ann', description: '', archived: false },
@@ -324,4 +329,67 @@ it('filters entries by tag across dates, newest first, in whole-day pages', asyn
 	expect(await read<Page>(request('GET', '/time/entries?tag=missing'))).toEqual({ entries: [], next_before: null });
 	for (const q of ['&limit=0', '&limit=101', '&limit=x', '&before=2026-13-01']) expect((await request('GET', '/time/entries?tag=' + tag.id + q)).status).toBe(400);
 	expect(await read<Entry[]>(request('GET', '/time/entries?date=2026-12-03'))).toHaveLength(3);
+});
+
+it('sleep follows the weekday of the date and refuses days with no sleep set', async () => {
+	const { request } = api();
+	const config = await read<{ settings: unknown }>(request('GET', '/time/config'));
+	expect(config.settings).toEqual({ unit_min: 10, sleep: week(null) });
+	// 2026-12-07 is a Monday, 2026-12-11 a Friday
+	const fail = await request('POST', '/time/sleep/apply?date=2026-12-07');
+	expect(fail.status).toBe(409);
+	expect(((await fail.json()) as { error: { code: string } }).error.code).toBe('NO_SLEEP_SET');
+	const sleep = [{ start: 1380, end: 420 }, null, null, null, { start: 60, end: 540 }, null, null];
+	expect(await read(request('PUT', '/time/settings', { unit_min: 10, sleep }))).toEqual({ unit_min: 10, sleep });
+	const monday = await read<Entry[]>(request('POST', '/time/sleep/apply?date=2026-12-07'));
+	expect(monday.map(e => [e.start_min, e.duration_min])).toEqual([[0, 420], [1380, 60]]);
+	const friday = await read<Entry[]>(request('POST', '/time/sleep/apply?date=2026-12-11'));
+	expect(friday.map(e => [e.start_min, e.duration_min])).toEqual([[60, 480]]);
+	expect((await request('POST', '/time/sleep/apply?date=2026-12-08')).status).toBe(409);
+	for (const bad of [{ unit_min: 10, sleep: week().slice(1) }, { unit_min: 10, sleep: week({ start: 60, end: 60 }) }, { unit_min: 10, sleep_start: 1350, sleep_end: 480 }])
+		expect((await request('PUT', '/time/settings', bad)).status).toBe(400);
+});
+
+it('v5 migration drops the single sleep window and old backups import with no sleep set', async () => {
+	const { db, request } = api();
+	db.exec(`
+		DROP TABLE time_settings;
+		CREATE TABLE time_settings (id INTEGER PRIMARY KEY CHECK(id=1), unit_min INTEGER NOT NULL, sleep_start INTEGER NOT NULL, sleep_end INTEGER NOT NULL);
+		INSERT INTO time_settings VALUES(1,15,1350,480);
+		UPDATE meta SET value=4 WHERE key='time_schema';
+	`);
+	const { migrateTime } = await import('../src/time/model.ts');
+	migrateTime(db);
+	expect((await read<{ settings: unknown }>(request('GET', '/time/config'))).settings).toEqual({ unit_min: 15, sleep: week(null) });
+	await request('PUT', '/time/settings', { unit_min: 10, sleep: week() });
+	const old = { version: 2, tasks: [], time: { settings: { unit_min: 5, sleep_start: 1350, sleep_end: 480 }, tags: [], entries: [] } };
+	expect((await request('POST', '/import', old)).status).toBe(200);
+	expect((await read<Backup>(request('GET', '/export'))).time.settings).toEqual({ unit_min: 5, sleep: week(null) });
+});
+
+it('categories follow task tiers: rename/recolor write through, the mix is editable, originals start archived',async()=>{
+	const {request}=api();
+	type Cat={id:string;name:string;color:string;bucket:string;titles:string[];weights:number[];builtin:boolean;archived:boolean;tier?:number};
+	const cats=async()=>(await read<{categories:Cat[]}>(request('GET','/time/config'))).categories;
+	const list=await cats();
+	expect(list.slice(0,8).map(c=>c.id)).toEqual(['tier-1','tier-2','tier-3','tier-4','tier-5','tier-6','tier-7','tier-8']);
+	expect(list[1]).toMatchObject({name:'ACADEMICS/WORK',tier:2,weights:[0,0,0],bucket:'discretionary',archived:false});
+	expect(list.filter(c=>!c.archived&&!c.tier).map(c=>c.id)).toEqual(['maintenance','stolen','untiered','skipped']);
+	expect(list.find(c=>c.id==='growth')).toMatchObject({archived:true});
+	const saved=await read<Cat>(request('PUT','/time/categories/tier-2',{name:'Deep work',color:'#112233',bucket:'necessary',titles:['Essay'],weights:[1,0,0]}));
+	expect(saved).toMatchObject({name:'Deep work',color:'#112233',bucket:'necessary',weights:[1,0,0],tier:2});
+	const tiers=await read<{tiers:{id:number;name:string;color:string}[]}>(request('GET','/taxonomy'));
+	expect(tiers.tiers.find(t=>t.id===2)).toMatchObject({name:'Deep work',color:'#112233'});
+	expect((await request('PUT','/time/categories/tier-2',{name:'x'.repeat(25),color:'#112233',bucket:'necessary',titles:[]})).status).toBe(400);
+	// Renaming the tier renames the category
+	await read(request('PUT','/taxonomy/tiers/2',{name:'Work',color:'#445566'}));
+	expect((await cats()).find(c=>c.id==='tier-2')).toMatchObject({name:'Work',color:'#445566',weights:[1,0,0]});
+	await read(request('POST','/time/entries',{...block,category_id:'tier-2'}));
+	// Reset keeps the tier's name, clears the stored settings; backups keep the settings, not the name
+	await read(request('PUT','/time/categories/tier-3',{name:'CONNECTION',color:'#b3d4ff',bucket:'necessary',titles:[],weights:[0,1,0]}));
+	expect((await read<{category:Cat}>(request('DELETE','/time/categories/tier-3'))).category).toMatchObject({name:'CONNECTION',weights:[0,0,0],bucket:'discretionary'});
+	const backup=await read<Backup>(request('GET','/export'));
+	const fresh=api();
+	expect((await fresh.request('POST','/import',backup)).status).toBe(200);
+	expect((await read<{categories:Cat[]}>(fresh.request('GET','/time/config'))).categories.find(c=>c.id==='tier-2')).toMatchObject({name:'Work',weights:[1,0,0],bucket:'necessary'});
 });

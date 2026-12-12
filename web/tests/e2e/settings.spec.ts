@@ -77,7 +77,8 @@ test('category editing: rename, create and archive all reach quick capture', asy
 	await page.goto('/logs?date=' + (tag === 'mobile' ? '2026-08-01' : '2026-08-02'));
 	await page.getByRole('button', { name: 'Log a stretch', exact: true }).click();
 	await capture.getByRole('button', { name: '30 min', exact: true }).click();
-	await expect(capture.getByRole('button', { name: /Mind/ })).toBeVisible();
+	// Task tiers are journal categories too
+	await expect(capture.getByRole('button', { name: /ACADEMICS\/WORK/ })).toBeVisible();
 	await expect(capture.getByRole('button', { name: new RegExp('Piano practice ' + tag) })).toHaveCount(0);
 	await capture.getByRole('button', { name: 'Close' }).click();
 

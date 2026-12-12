@@ -1,4 +1,5 @@
 <script lang="ts">
+	import FlagGlyph from '#lib/FlagGlyph.svelte';
 	import PixelIcon from '#lib/PixelIcon.svelte';
 	import { onMount } from 'svelte';
 	import TaskNode from '#lib/TaskNode.svelte';
@@ -6,14 +7,13 @@
 	import { dayOf } from '#lib/stats.ts';
 	import { store } from '#lib/store.svelte.ts';
 	import { taxonomy } from '#lib/taxonomy.svelte.ts';
-	import { isTaskHidden, toggleKids, ui } from '#lib/ui.svelte.ts';
+	import { folds, isTaskHidden, setFold, toggleKids, ui } from '#lib/ui.svelte.ts';
 
 	let text = $state('');
 	/** Tier picked from the color dots for the next quick-add; null = no tier */
 	let pickTier = $state<number | null>(null);
-	let showDelayed = $state(false);
-	let showHidden = $state(false);
-	let showToday = $state(true);
+	/** Flag picked for the next quick-add; null = no flag */
+	let pickFlag = $state<string | null>(null);
 	let day = $state(dayOf(new Date().toISOString()));
 
 	onMount(() => {
@@ -48,7 +48,7 @@
 	);
 
 	function add() {
-		if (store.add(text, null, { tier: pickTier })) text = '';
+		if (store.add(text, null, { tier: pickTier, flag: pickFlag })) text = '';
 	}
 
 </script>
@@ -69,19 +69,37 @@
 			<PixelIcon name="plus" size={22} />
 		</button>
 	</div>
-	{#if taxonomy.tiers.length}
-		<div class="tier-pick" role="group" aria-label="Tier for the new task" data-testid="quick-tiers">
-			{#each taxonomy.tiers as t (t.id)}
-				<button
-					class="tier-dot"
-					style:--c={t.color}
-					aria-pressed={pickTier === t.id}
-					aria-label={t.name}
-					title={t.name}
-					onclick={() => (pickTier = pickTier === t.id ? null : t.id)}
-				></button>
-			{/each}
-			<span class="tier-name label">{pickTier == null ? 'No tier' : taxonomy.tierName(pickTier)}</span>
+	{#if taxonomy.tiers.length || taxonomy.flags.length}
+		<div class="pick-row">
+			{#if taxonomy.tiers.length}
+				<div class="tier-pick" role="group" aria-label="Tier for the new task" data-testid="quick-tiers">
+					{#each taxonomy.tiers as t (t.id)}
+						<button
+							class="tier-dot"
+							style:--c={t.color}
+							aria-pressed={pickTier === t.id}
+							aria-label={t.name}
+							title={t.name}
+							onclick={() => (pickTier = pickTier === t.id ? null : t.id)}
+						></button>
+					{/each}
+					<span class="tier-name label">{pickTier == null ? 'No tier' : taxonomy.tierName(pickTier)}</span>
+				</div>
+			{/if}
+			{#if taxonomy.flags.length}
+				<div class="flag-pick" role="group" aria-label="Flag for the new task" data-testid="quick-flags">
+					{#each taxonomy.flags as f (f.id)}
+						<button
+							class="flag-btn"
+							style:--c={f.color}
+							aria-pressed={pickFlag === f.id}
+							aria-label={f.name}
+							title={f.name}
+							onclick={() => (pickFlag = pickFlag === f.id ? null : f.id)}
+						><FlagGlyph id={f.id} size={16} /></button>
+					{/each}
+				</div>
+			{/if}
 		</div>
 	{/if}
 
@@ -100,16 +118,16 @@
 
 	{#if delayed.length}
 		<section class="card">
-			{@render fold('Delayed', delayed.length, showDelayed, () => (showDelayed = !showDelayed))}
-			{#if showDelayed}
+			{@render fold('Delayed', delayed.length, folds.delayed, () => setFold('delayed', !folds.delayed))}
+			{#if folds.delayed}
 				{@render tierGroups(delayed)}
 			{/if}
 		</section>
 	{/if}
 
 	<section class="card" data-testid="today-done">
-		{@render fold('Completed today', today.length, showToday, () => (showToday = !showToday))}
-		{#if showToday}
+		{@render fold('Completed today', today.length, folds.today, () => setFold('today', !folds.today))}
+		{#if folds.today}
 			{#each todayRoots as t (t.id)}
 				<TaskNode id={t.id} completed={todayIds} />
 			{:else}
@@ -120,8 +138,8 @@
 
 	{#if hiddenRoots.length}
 		<section class="card" data-testid="hidden-card">
-			{@render fold('Hidden tasks', hiddenRoots.length, showHidden, () => (showHidden = !showHidden))}
-			{#if showHidden}
+			{@render fold('Hidden tasks', hiddenRoots.length, folds.hidden, () => setFold('hidden', !folds.hidden))}
+			{#if folds.hidden}
 				{@render tierGroups(hiddenRoots)}
 			{/if}
 		</section>
@@ -159,7 +177,12 @@
 	.quick input:focus { --frame: var(--pink); }
 	.add-btn { width: 46px; height: 46px; --fill: var(--pink); --frame: var(--fill); border: var(--px) solid transparent; background: var(--pxr); color: var(--on-pink); display: grid; place-items: center; flex: none; }
 	.add-btn:disabled { opacity: .45; }
-	.tier-pick { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; padding: 0 6px; margin-top: -4px; }
+	.pick-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 0 6px; margin-top: -4px; }
+	.tier-pick { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+	.flag-pick { display: flex; align-items: center; gap: 4px; margin-left: auto; }
+	.flag-btn { width: 32px; height: 32px; border-radius: 0; display: grid; place-items: center; flex: none; color: var(--c); opacity: .4; transition: opacity var(--dur-fast, .12s); }
+	.flag-btn:hover { opacity: .7; }
+	.flag-btn[aria-pressed='true'] { opacity: 1; box-shadow: inset 0 0 0 2px var(--ink); }
 	.tier-dot { width: 32px; height: 32px; border-radius: 0; display: grid; place-items: center; flex: none; }
 	.tier-dot::before { content: ''; width: 18px; height: 18px; background: var(--c); box-shadow: inset 0 0 0 1px #0000001a; transition: transform var(--dur-fast, .12s); }
 	.tier-dot[aria-pressed='true']::before { transform: scale(1.15); box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--ink); }

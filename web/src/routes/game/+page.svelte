@@ -6,6 +6,7 @@
 	import { fmtOne, type GameSettings, type LedgerEvent } from '#lib/game/client.ts';
 	import BuyFreeTime from '#lib/game/BuyFreeTime.svelte';
 	import HowItWorks from '#lib/game/HowItWorks.svelte';
+	import Section from '#lib/Section.svelte';
 
 	const s = $derived(gameStore.settings);
 	const balance = $derived(wallet.shownBalance());
@@ -32,7 +33,7 @@
 		return n;
 	}
 
-	function set(e: Event, key: 'default_points' | 'subtask_bonus' | 'work_rate' | 'price_per_min') {
+	function set(e: Event, key: 'default_points' | 'subtask_bonus' | 'work_rate' | 'price_per_min' | 'carry_cap') {
 		const el = e.currentTarget as HTMLInputElement;
 		const rate = key === 'work_rate' || key === 'price_per_min';
 		const n = parse(el.value, key === 'work_rate' ? 1000 : 100000, rate);
@@ -71,6 +72,7 @@
 			case 'task_adjust': return 'Points changed' + named(e);
 			case 'work': return 'Focus / work time';
 			case 'buy': return `Bought ${Math.round(e.bank_sec / 60)} min of free time`;
+			case 'expire': return 'New day: points above the carry-over cap expired';
 			case 'spend': {
 				const sec = -e.bank_sec;
 				return `Used ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')} of free time`;
@@ -129,13 +131,15 @@
 			<label class="pt"><span>Price per free minute</span>
 				<input type="number" inputmode="decimal" min="0" max="100000" step="0.1" value={s.price_per_min} onchange={(e) => set(e, 'price_per_min')}/>
 			</label>
+			<label class="pt"><span>Max carried to next day</span>
+				<input type="number" inputmode="numeric" min="0" max="100000" step="1" value={s.carry_cap} data-testid="carry-cap" onchange={(e) => set(e, 'carry_cap')}/>
+			</label>
 		</div>
 		{#if err}<div class="notice warn">{err}</div>{/if}
 		{#if gameStore.error}<div class="notice warn">{gameStore.error}</div>{/if}
 	</div>
 
-	<div class="card">
-		<div class="h2">History</div>
+	<Section id="game-history" title="History" hint={gameStore.events?.length ? `${gameStore.events.length} latest` : ''}>
 		{#if gameStore.events?.length}
 			<ul class="events" data-testid="game-events">
 				{#each gameStore.events as e (e.id)}
@@ -149,7 +153,7 @@
 		{:else}
 			<div class="label">{gameStore.events ? 'Nothing yet. Finish a task to earn your first points.' : 'History loads when online.'}</div>
 		{/if}
-	</div>
+	</Section>
 </div>
 
 <style>

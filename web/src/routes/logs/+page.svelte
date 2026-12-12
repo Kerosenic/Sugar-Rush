@@ -8,7 +8,7 @@
 	import { watchJournal } from '#lib/time/cache.ts';
 	import { outbox } from '#lib/time/outbox.svelte.ts';
 	import { calendarDate, Journal, type JournalMode } from '#lib/time/journal.svelte.ts';
-	import { time, timeline, nextGap, clock, duration, entryColor, skipped, compareTagNames, SKIPPED, type Entry, type Slot } from '#lib/time/client.ts';
+	import { time, timeline, nextGap, clock, duration, entryColor, skipped, compareTagNames, weekday, SKIPPED, WEEKDAY_NAMES, type Entry, type Slot } from '#lib/time/client.ts';
 	import Capture from '#lib/time/Capture.svelte';
 	import Review from '#lib/time/Review.svelte';
 	import Insights from '#lib/time/Insights.svelte';
@@ -208,8 +208,9 @@
 		busy = true;
 		if (overlay) finish();
 		try {
-			await action();
-			if (mounted) { toast.show(message, null, 2400); await journal.refresh(); }
+			// An action returning false did nothing: skip the success toast
+			const done = await action();
+			if (mounted) { if (done !== false) toast.show(message, null, 2400); await journal.refresh(); }
 		} catch (e) {
 			if (mounted) {
 				if (e instanceof ApiError && !e.status) journal.offline = true;
@@ -229,6 +230,22 @@
 	}
 
 	function skip(slot: Slot) { fill(slot, 'Skipped'); }
+
+	/** Weekday (Monday = 0) whose missing sleep times blocked "Fill in sleep"; shows the popup */
+	let noSleepDay = $state<number | null>(null);
+	function fillSleep() {
+		const date = journal.date;
+		const day = weekday(date);
+		if (!journal.config?.settings.sleep?.[day]) { noSleepDay = day; return; }
+		void mutate(async () => {
+			try { await time.sleep(date); }
+			catch (e) {
+				// Settings changed elsewhere since the config loaded
+				if (e instanceof ApiError && e.code === 'NO_SLEEP_SET') { noSleepDay = day; void journal.reload(); return false; }
+				throw e;
+			}
+		}, 'Sleep filled in');
+	}
 
 	function merge(slot: Slot, previous: Entry) {
 		void mutate(() => time.patch(previous, { duration_min: slot.end - previous.start_min }), 'Merged into the previous entry');
@@ -288,7 +305,7 @@
 				<button class="btn pink sm" title="Log a stretch (shortcut N)" aria-keyshortcuts="N" disabled={!canCapture || !cursor} onclick={() => show('capture', cursor)}>
 					<PixelIcon name="plus" />Log a stretch
 				</button>
-				<button class="btn ghost sm" title="Fill empty slots using the bedtime and wake times from settings" disabled={!canWrite || !cursor} onclick={() => mutate(() => time.sleep(journal.date), 'Sleep filled in')}>Fill in sleep</button>
+				<button class="btn ghost sm" title="Fill empty slots using this weekday's bedtime and wake time from settings" disabled={!canWrite || !cursor} onclick={fillSleep}>Fill in sleep</button>
 				<a class="icon-btn prefs" href="/settings" title="Time settings" aria-label="Time settings">
 					<PixelIcon name="sliders" />
 				</a>
@@ -363,6 +380,15 @@
 		<div class="card pending" role="status">Loading the time log…</div>
 	{/if}
 </div>
+
+{#if noSleepDay !== null}
+	<Sheet title="No sleep times set" close={() => (noSleepDay = null)}>
+		<div class="gap-sheet">
+			<p class="label">Set sleep times for {WEEKDAY_NAMES[noSleepDay]}s in Settings first.</p>
+			<a class="btn sm block" href="/settings" onclick={() => (noSleepDay = null)}>Edit settings</a>
+		</div>
+	</Sheet>
+{/if}
 
 {#if overlay && journal.config}
 	{@const slot = overlay.slot}

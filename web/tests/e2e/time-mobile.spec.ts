@@ -1,4 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
+import { restoreOldCategories } from './legacy-categories.ts';
+
+test.beforeEach(async ({ request }) => { await restoreOldCategories(request); });
 
 // Logs and Done are hidden by default; these tests navigate through them
 test.beforeEach(async ({ page }) => {

@@ -1,4 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
+import { restoreOldCategories } from './legacy-categories.ts';
+
+test.beforeEach(async ({ request }) => { await restoreOldCategories(request); });
 
 // Logs and Done are hidden by default; these tests navigate through them
 test.beforeEach(async ({ page }) => {
@@ -26,7 +29,11 @@ test('quick capture lets Enter activate the focused button and Escape return to 
 	await expect(sheet.getByRole('heading')).toBeFocused();
 	await sheet.getByRole('button', {name:'40 min',exact:true}).press('Enter');
 	await expect(sheet.getByRole('button', {name:/Mind \/ Growth/})).toBeVisible();
-	await page.keyboard.press('ArrowDown');
+	// Task-tier categories come first: step the highlight (ArrowDown = 2, ArrowRight = 1) to Body / Enjoyment
+	const config = await (await page.request.get('/api/time/config')).json() as { categories: { id: string; system?: boolean; archived: boolean }[] };
+	const body = config.categories.filter((c) => !c.system && !c.archived).findIndex((c) => c.id === 'body');
+	for (let i = 0; i < Math.floor(body / 2); i++) await page.keyboard.press('ArrowDown');
+	if (body % 2) await page.keyboard.press('ArrowRight');
 	await page.keyboard.press('Enter');
 	await expect(sheet.getByRole('button',{name:'Walk',exact:true})).toBeVisible();
 	await sheet.getByRole('button',{name:'Walk',exact:true}).press('Enter');

@@ -1,14 +1,19 @@
 <script lang="ts">
 	import PixelIcon from '#lib/PixelIcon.svelte';
-	// Time: pomodoro + stopwatch with user-defined tiers. One screen, no scrolling on a phone.
+	// Time: pomodoro + stopwatch over the task tiers, an optional task, and tags (journal tags). Every saved run is
+	// also logged in the journal. One screen, no scrolling on a phone.
+	import { onMount } from 'svelte';
 	import Dial from '#lib/focus/Dial.svelte';
 	import { display } from '#lib/focus/display.svelte.ts';
 	import { pip } from '#lib/focus/pip.svelte.ts';
 	import FocusSettings from '#lib/focus/FocusSettings.svelte';
 	import FocusStats from '#lib/focus/FocusStats.svelte';
 	import TierChips from '#lib/focus/TierChips.svelte';
-	import TierSheet from '#lib/focus/TierSheet.svelte';
-	import type { FocusTier } from '#lib/focus/client.ts';
+	import TaskPick from '#lib/focus/TaskPick.svelte';
+	import { taxonomy } from '#lib/taxonomy.svelte.ts';
+	import TagChips from '#lib/focus/TagChips.svelte';
+	import { cachedConfig, loadConfig, watchJournal } from '#lib/time/cache.ts';
+	import type { Tag } from '#lib/time/client.ts';
 	import { focusStore as f, MODES, parseMinutes } from '#lib/focus/timer.svelte.ts';
 	import BuyFreeTime from '#lib/game/BuyFreeTime.svelte';
 	import { wallet } from '#lib/game/wallet.svelte.ts';
@@ -16,7 +21,15 @@
 	// The timer itself is started by the root layout, so alarms and bought-time billing work on every page
 
 	let settingsOpen = $state(false);
-	let tierEdit = $state<{ tier: FocusTier | null } | null>(null);
+	// Tags are journal tags: load them (cache first) and follow edits made elsewhere
+	let tags = $state<Tag[]>(cachedConfig()?.tags ?? []);
+	let tagsOffline = $state(false);
+	let tagUsage = $state(cachedConfig()?.tag_usage);
+	const refreshTags = () => loadConfig().then((c) => { if (c) { tags = c.tags; tagUsage = c.tag_usage; } tagsOffline = false; }).catch(() => { tagsOffline = true; });
+	onMount(() => {
+		void refreshTags();
+		return watchJournal((c) => { if (c.type === 'config') void refreshTags(); });
+	});
 
 	const t = $derived(f.timer);
 	const tier = $derived(display.tier);
@@ -120,10 +133,14 @@
 		</div>
 	{/if}
 
-	<TierChips tiers={f.tiers} selected={t.tierId} disabled={f.isBreak} select={(id) => f.selectTier(id)}
-		edit={(tier) => (tierEdit = { tier })} add={() => (tierEdit = { tier: null })}/>
+	<TierChips tiers={taxonomy.tiers} selected={f.tierId} locked={!!f.task} disabled={f.isBreak} select={(id) => f.selectTier(id)}/>
+	<TaskPick selected={t.taskId} disabled={f.isBreak} select={(id) => f.selectTask(id)}/>
+	{#if !f.isBreak}
+		<TagChips {tags} usage={tagUsage} selected={t.tags} offline={tagsOffline} change={(ids) => f.setTags(ids)}
+			created={(tag) => (tags = [...tags.filter((x) => x.id !== tag.id), tag])}/>
+	{/if}
 
-	<FocusStats stats={f.view} tierId={t.tierId} color={tier?.color ?? null}/>
+	<FocusStats stats={f.view} tierId={f.tierId} color={tier?.color ?? null}/>
 
 	{#if f.failed.length}
 		<div class="notice warn row" role="alert">
@@ -136,7 +153,6 @@
 </div>
 
 {#if settingsOpen}<FocusSettings close={() => (settingsOpen = false)}/>{/if}
-{#if tierEdit}<TierSheet tier={tierEdit.tier} close={() => (tierEdit = null)}/>{/if}
 
 <style>
 	.time { display: flex; flex-direction: column; gap: clamp(10px, 2dvh, 18px); max-width: 480px; margin: 0 auto; }

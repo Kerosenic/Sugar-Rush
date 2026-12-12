@@ -386,10 +386,28 @@ test('hidden tasks move into a collapsed section at the bottom', async ({ page }
 	await card.getByRole('button', { name: /Hidden tasks/ }).click();
 	await expect.poll(() => titles(page)).toContain(title);
 
-	// Survives a reload (per-device preference)
+	// Hidden set and the card's open state both survive a reload (per-device preference)
 	await page.reload();
 	await expect(page.getByTestId('hidden-card')).toBeVisible();
+	await expect.poll(() => titles(page)).toContain(title);
+
+	// Collapsing is remembered too
+	await page.getByTestId('hidden-card').getByRole('button', { name: /Hidden tasks/ }).click();
+	await page.reload();
+	await expect(page.getByTestId('hidden-card').getByRole('button', { name: /Hidden tasks/ })).toHaveAttribute('aria-expanded', 'false');
 	await expect.poll(() => titles(page)).not.toContain(title);
+});
+
+test('completed today stays collapsed after a reload', async ({ page }) => {
+	const fold = page.getByTestId('today-done').getByRole('button', { name: /Completed today/ });
+	await page.goto('/');
+	await expect(fold).toHaveAttribute('aria-expanded', 'true');
+	await fold.click();
+	await page.reload();
+	await expect(fold).toHaveAttribute('aria-expanded', 'false');
+	await fold.click();
+	await page.reload();
+	await expect(fold).toHaveAttribute('aria-expanded', 'true');
 });
 
 test('the candy jar timeline toggles subtask visibility', async ({ page }) => {

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
 import { conflict, badRequest, notFound } from '../lib/errors.ts';
 import { nowISO } from '../lib/time.ts';
-import { day, entryFields, parse, prefsSchema, type Entry, type Input, type Tag } from './model.ts';
+import { day, entryFields, parse, prefsSchema, weekday, type Entry, type Input, type Prefs, type Tag } from './model.ts';
 import { findCategory } from './categories.ts';
 
 function unpack(row: Record<string, SQLOutputValue>): Entry {
@@ -45,8 +45,12 @@ export function tagUsage(db: DatabaseSync): Record<string, number> {
 	`).all();
 	return Object.fromEntries(rows.map(({ tag_id, total }) => [String(tag_id), Number(total)]));
 }
-export function settings(db: DatabaseSync) {
-	return parse(prefsSchema, db.prepare('SELECT unit_min,sleep_start,sleep_end FROM time_settings WHERE id=1').get());
+export function settings(db: DatabaseSync): Prefs {
+	const row = db.prepare('SELECT unit_min,sleep FROM time_settings WHERE id=1').get()!;
+	return parse(prefsSchema, { unit_min: row.unit_min, sleep: JSON.parse(String(row.sleep)) });
+}
+export function saveSettings(db: DatabaseSync, p: Prefs) {
+	db.prepare('UPDATE time_settings SET unit_min=?,sleep=? WHERE id=1').run(p.unit_min, JSON.stringify(p.sleep));
 }
 export function writeEntry(db: DatabaseSync, entry: Entry, update = false) {
 	const { id, date, start_min, duration_min, source_ref, task_id, ...data } = entry;
@@ -88,7 +92,9 @@ export function splitEntry(db: DatabaseSync, entry: Entry, at: number) {
 	];
 }
 export function applySleep(db: DatabaseSync, date: string) {
-	const { sleep_start: start, sleep_end: end } = settings(db);
+	const window = settings(db).sleep[weekday(date)];
+	if (!window) throw conflict('NO_SLEEP_SET', 'No sleep times are set for this weekday; set them in Settings first');
+	const { start, end } = window;
 	const periods = start < end ? [[start,end]] : [[0,end],[start,1440]];
 	const existing = entries(db,date,date);
 	const added: Entry[] = [];

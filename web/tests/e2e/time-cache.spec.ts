@@ -88,6 +88,7 @@ test('a slow response does not steal the current date or its timeline', async ({
 
 test('a write in another window updates the timeline in both', async ({ page,context },info) => {
 	const day = dayNumber(info.project.name,4);
+	await page.request.put('/api/time/settings',{data:{unit_min:10,sleep:Array(7).fill({start:1350,end:480})}});
 	await page.goto('/logs?date='+day);
 	await expect(page.getByRole('button',{name:'Fill in sleep'})).toBeEnabled();
 	const second = await context.newPage();

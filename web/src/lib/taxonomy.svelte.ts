@@ -1,6 +1,10 @@
 // Tier and flag definitions: names, colors and order, cached in localStorage so the list renders offline.
 // The cache is refreshed from /api/taxonomy on startup; mutations return the whole set so the cache stays in step.
 import { api, errorText, type FlagDef, type TaxonomyDef, type TierDef } from './api.ts';
+import { invalidateJournal } from './time/storage.ts';
+
+/** Tiers are also journal categories (and deleting one moves its entries): drop every cached journal snapshot */
+const tiersChanged = () => invalidateJournal({ type: 'config', summaries: true });
 
 const K_TAXONOMY = 'candy-taxonomy';
 /** Same as the server defaults, used before the first successful load */
@@ -102,13 +106,13 @@ class Taxonomy {
 	}
 
 	createTier(name: string, color: string) {
-		return api.createTier({ name, color }).then((v) => this.apply(v));
+		return api.createTier({ name, color }).then((v) => { this.apply(v); tiersChanged(); });
 	}
 	updateTier(id: number, fields: { name: string; color: string }) {
-		return api.updateTier(id, fields).then((v) => this.apply(v));
+		return api.updateTier(id, fields).then((v) => { this.apply(v); tiersChanged(); });
 	}
 	removeTier(id: number) {
-		return api.removeTier(id).then((v) => this.apply(v));
+		return api.removeTier(id).then((v) => { this.apply(v); tiersChanged(); });
 	}
 	createFlag(name: string, color: string) {
 		return api.createFlag({ name, color }).then((v) => this.apply(v));

@@ -10,6 +10,7 @@
 	import { favorites } from '#lib/favorites.svelte.ts';
 	import MemoryCard from '#lib/MemoryCard.svelte';
 	import { onMount } from 'svelte';
+	import { folds, showPrefs, setFold } from '#lib/ui.svelte.ts';
 
 	// Computed straight from the local task table: instant, works offline, updates the moment you check something off (no network)
 	const s = $derived(statsFrom(Object.values(store.tasks)));
@@ -34,8 +35,7 @@
 
 	onMount(() => void favorites.refresh());
 
-	let showSubs = $state(false);
-	const timeline = $derived(s.timeline.filter((t) => showSubs || !t.parent_id));
+	const timeline = $derived(s.timeline.filter((t) => folds.jarSubs || !t.parent_id));
 
 	const fmt = (iso: string) => new Date(iso).toLocaleString('en-US', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
 </script>
@@ -67,7 +67,7 @@
 						<Jar bind:this={jar} candies={rainbow} rainbow fitAll layoutKey="candy-rainbow-layout" label="Rainbow jar" onclick={(id) => (memory = id)} />
 					{/key}
 				{/if}
-				{#if view === 'today' ? s.candies.length : rainbow.length}
+				{#if showPrefs.shake && (view === 'today' ? s.candies.length : rainbow.length)}
 					<button class="pill-btn" data-testid="jar-shake" onclick={() => jar?.shake()}>Shake jar</button>
 				{/if}
 			</div>
@@ -103,7 +103,7 @@
 		<div class="row" style="margin-bottom:8px">
 			<div class="h2" style="margin:0">Completion timeline</div>
 			<span class="spacer"></span>
-			<button class="pill-btn" data-testid="toggle-subs" onclick={() => (showSubs = !showSubs)}>{showSubs ? 'Main tasks only' : 'Show subtasks'}</button>
+			<button class="pill-btn" data-testid="toggle-subs" onclick={() => setFold('jarSubs', !folds.jarSubs)}>{folds.jarSubs ? 'Main tasks only' : 'Show subtasks'}</button>
 			<button class="label link" onclick={() => goto('/done')}>All ›</button>
 		</div>
 		{#if timeline.length}

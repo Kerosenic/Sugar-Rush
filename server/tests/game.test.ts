@@ -37,15 +37,15 @@ function api() {
 }
 
 describe('migrations', () => {
-	it('a fresh database has task_schema 2, game_schema 1 and default settings', async () => {
+	it('a fresh database has task_schema 2, game_schema 2 and default settings', async () => {
 		const { db, snapshot } = api();
 		const meta = (k: string) => db.prepare('SELECT value FROM meta WHERE key=?').get(k)?.value;
 		expect(meta('task_schema')).toBe(2);
-		expect(meta('game_schema')).toBe(1);
+		expect(meta('game_schema')).toBe(2);
 		const cols = (db.prepare('PRAGMA table_info(task)').all() as { name: string }[]).map((c) => c.name);
 		expect(cols).toContain('points');
 		const s = await snapshot();
-		expect(s.settings).toEqual({ enabled: false, default_points: 10, subtask_bonus: 5, work_rate: 0.2, price_per_min: 1, tier_points: {}, updated_at: '1970-01-01T00:00:00.000Z' });
+		expect(s.settings).toEqual({ enabled: false, default_points: 10, subtask_bonus: 5, work_rate: 0.2, price_per_min: 1, carry_cap: 100, tier_points: {}, updated_at: '1970-01-01T00:00:00.000Z' });
 		expect(s).toMatchObject({ balance_milli: 0, bank_sec: 0, awards: {}, seq: 0 });
 		expect(typeof s.today).toBe('string');
 	});
@@ -288,6 +288,66 @@ describe('work points and ledger events', () => {
 		expect((await snapshot()).settings.tier_points).toEqual({});
 		await read(request('POST', '/taxonomy/tiers', { name: 'New', color: '#123456' }));
 		expect((await snapshot()).settings.tier_points).toEqual({});
+	});
+
+	it('a new day keeps at most carry_cap points; skipped days expire once', async () => {
+		const { db, request, snapshot, settings, events } = api();
+		const buy = (id: string, cost_milli: number) => ({ id, kind: 'buy', minutes: 5, cost_milli, date: '2026-12-10', minute: 600 });
+		const yesterday = () => db.prepare("UPDATE game_settings SET settled_date='2000-01-01' WHERE id=1").run();
+		// A negative cost is rejected, so seed the balance with a work session instead
+		await settings({ enabled: true, work_rate: 100 });
+		await read(request('POST', '/focus/sessions', { id: 'big', tier_id: null, kind: 'focus', date: '2026-12-10', start_min: 600, duration_sec: 15000 }));
+		expect((await snapshot()).balance_milli).toBe(25_000_000);
+		// Same day: nothing expires
+		expect((await snapshot()).balance_milli).toBe(25_000_000);
+		yesterday();
+		expect((await snapshot()).balance_milli).toBe(100_000);
+		const [expire] = await events();
+		expect(expire).toMatchObject({ kind: 'expire', points_milli: -24_900_000, minute: 0 });
+		// Already settled today: a second read does not expire again
+		expect((await snapshot()).balance_milli).toBe(100_000);
+		// At or below the cap (or negative) nothing is taken
+		yesterday();
+		expect((await snapshot()).balance_milli).toBe(100_000);
+		await request('POST', '/game/events', buy('b1', 150_000));
+		yesterday();
+		expect((await snapshot()).balance_milli).toBe(-50_000);
+		// A custom cap, applied on the next rollover through any write path
+		await read(request('POST', '/focus/sessions', { id: 'more', tier_id: null, kind: 'focus', date: '2026-12-10', start_min: 700, duration_sec: 600 }));
+		await settings({ carry_cap: 20 });
+		yesterday();
+		await request('POST', '/game/events', buy('b2', 0));
+		expect((await snapshot()).balance_milli).toBe(20_000);
+		// Settings without carry_cap (older clients) keep the current cap
+		const { carry_cap: _, ...old } = (await snapshot()).settings;
+		expect(await read<GameSettings>(request('PUT', '/game/settings', { ...old, updated_at: new Date().toISOString() }))).toMatchObject({ carry_cap: 20 });
+		expect((await request('PUT', '/game/settings', { ...old, carry_cap: 100001, updated_at: new Date().toISOString() })).status).toBe(400);
+	});
+
+	it('upgrades a game_schema 1 database without taking points today', () => {
+		const dir = mkdtempSync(join(tmpdir(), 'candy-game-'));
+		const path = join(dir, 'g1.db');
+		try {
+			const first = openDb(path);
+			// Roll this database back to game_schema 1
+			first.exec(`
+				CREATE TABLE ge1 (seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE,
+					kind TEXT NOT NULL CHECK(kind IN ('task','subtask','task_reverse','task_adjust','work','buy','spend')),
+					points_milli INTEGER NOT NULL, bank_sec INTEGER NOT NULL DEFAULT 0, ref TEXT NULL,
+					date TEXT NOT NULL, minute INTEGER NOT NULL, created_at TEXT NOT NULL);
+				DROP TABLE game_event; ALTER TABLE ge1 RENAME TO game_event;
+				ALTER TABLE game_settings DROP COLUMN settled_date; ALTER TABLE game_settings DROP COLUMN carry_cap;
+				UPDATE meta SET value=1 WHERE key='game_schema';
+				INSERT INTO game_event(id,kind,points_milli,date,minute,created_at) VALUES('w1','work',500000,'2026-12-10',0,'x');`);
+			first.close();
+			const db = openDb(path);
+			expect(db.prepare("SELECT value FROM meta WHERE key='game_schema'").get()!.value).toBe(2);
+			expect(db.prepare('SELECT carry_cap, settled_date IS NOT NULL AS s FROM game_settings').get()).toEqual({ carry_cap: 100, s: 1 });
+			expect(db.prepare('SELECT seq, points_milli FROM game_event').all()).toEqual([{ seq: 1, points_milli: 500000 }]);
+			db.close();
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
 	});
 
 	it('unknown game paths return a JSON 404', async () => {

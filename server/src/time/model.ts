@@ -8,10 +8,18 @@ export const weights = z.tuple([z.number().min(0).max(1), z.number().min(0).max(
 	.refine((w) => Math.abs(w[0] + w[1] + w[2] - 1) < 0.00001, 'Primary-color weights must sum to 1');
 export const day = z.string().refine(isISODate, 'Date must be YYYY-MM-DD');
 const minute = z.number().int().min(0).max(1439);
+export const sleepWindow = z.strictObject({ start: minute, end: minute })
+	.refine((w) => w.start !== w.end, 'Bedtime and wake time cannot be the same');
+/** Sleep per weekday, Monday first; null = no sleep set for that day */
+export const sleepWeek = z.array(sleepWindow.nullable()).length(7);
+export const NO_SLEEP: (null)[] = [null, null, null, null, null, null, null];
 export const prefsSchema = z.strictObject({
 	unit_min: z.union([z.literal(5), z.literal(10), z.literal(15)]),
-	sleep_start: minute, sleep_end: minute
-}).refine((p) => p.sleep_start !== p.sleep_end, 'Sleep start and end cannot be the same');
+	sleep: sleepWeek
+});
+export type Prefs = z.infer<typeof prefsSchema>;
+/** Index into `sleep` (Monday = 0) for a business date */
+export const weekday = (date: string) => (new Date(date + 'T00:00:00Z').getUTCDay() + 6) % 7;
 export const id = z.string().min(1).max(64).regex(/^[\w-]+$/);
 export const tagSchema = z.strictObject({
 	id, name: z.string().trim().min(1).max(80), description: z.string().max(500),
@@ -134,5 +142,26 @@ export function migrateTime(db: DatabaseSync) {
 		db.exec("UPDATE meta SET value=4 WHERE key='time_schema'");
 		version = 4;
 	}
-	if (version !== 4) throw new Error('Cannot open a time-log database from a newer version');
+	if (version === 4) {
+		// v5: one optional sleep window per weekday replaces the single sleep_start/sleep_end pair.
+		// The old window is dropped on purpose: every day starts with no sleep set.
+		db.exec(`
+			CREATE TABLE time_settings_v5 (id INTEGER PRIMARY KEY CHECK(id=1), unit_min INTEGER NOT NULL, sleep TEXT NOT NULL CHECK(json_valid(sleep)));
+			INSERT INTO time_settings_v5 SELECT id, unit_min, '${JSON.stringify(NO_SLEEP)}' FROM time_settings;
+			DROP TABLE time_settings;
+			ALTER TABLE time_settings_v5 RENAME TO time_settings;
+			UPDATE meta SET value=5 WHERE key='time_schema';
+		`);
+		version = 5;
+	}
+	if (version === 5) {
+		// v6: categories follow task tiers (one per tier, computed, not stored). The original six built-ins are archived:
+		// hidden from quick capture, still shown and counted in history, and they can be restored in Settings.
+		const archive = db.prepare(`INSERT INTO time_category(id,data) VALUES(?,'{"archived":true}')
+			ON CONFLICT(id) DO UPDATE SET data=json_set(data,'$.archived',json('true'))`);
+		for (const id of ['growth', 'connection', 'body', 'together', 'social', 'creative']) archive.run(id);
+		db.exec("UPDATE meta SET value=6 WHERE key='time_schema'");
+		version = 6;
+	}
+	if (version !== 6) throw new Error('Cannot open a time-log database from a newer version');
 }

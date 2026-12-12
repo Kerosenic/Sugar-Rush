@@ -109,8 +109,9 @@ async function addSub(page: Page, parent: string, child: string) {
 	await expect.poll(() => titles(page), { timeout: 5000 }).toContain(child);
 }
 
-const gameLink = (page: Page) => page.locator('aside a[href="/game"]');
-const badge = (page: Page) => gameLink(page).getByTestId('nav-balance');
+const gameLink = (page: Page) => page.locator('aside > a[href="/game"]');
+// Points on the sidebar profile card (in the DOM on phones too, just not shown)
+const badge = (page: Page) => page.locator('aside').getByTestId('nav-balance');
 
 test.afterAll(async ({ request }) => {
 	// Leave game mode off (the default) for the specs that follow
@@ -122,6 +123,7 @@ test('settings: game mode comes first and is off; turning it on adds the Game ta
 	await fresh(request, false);
 	await login(page);
 	await expect(gameLink(page)).toHaveCount(0);
+	await expect(page.getByTestId('profile')).toHaveCount(0);
 	await page.locator('aside').getByRole('link', { name: 'Settings', exact: true }).click();
 	await expect(page.locator('section.section').first()).toHaveAttribute('aria-label', 'Game mode');
 	const toggle = page.getByTestId('game-toggle');
@@ -151,6 +153,7 @@ test('settings: game mode comes first and is off; turning it on adds the Game ta
 	await page.locator('aside').getByRole('link', { name: 'Settings', exact: true }).click();
 	await page.getByTestId('game-toggle').uncheck();
 	await expect(gameLink(page)).toHaveCount(0);
+	await expect(page.getByTestId('profile')).toHaveCount(0);
 	await expect.poll(async () => (await snapshot(request)).settings.enabled).toBe(false);
 });
 
@@ -387,22 +390,33 @@ test('offline: completing a task updates the badge at once and the server agrees
 	await expect(badge(page)).toHaveText('10');
 });
 
-test('nav badge: a pill on the Game icon on phones, a chip under the label on desktop', async ({ page, request }, info) => {
+test('profile card: points and free time at the bottom of the sidebar, renamable, opens Game; hidden on phones', async ({ page, request }, info) => {
 	await fresh(request, true);
 	await seedDone(request, 'Badge seed ' + info.project.name);
 	await expect.poll(() => serverWallet(request)).toEqual([10_000, 0]);
 	await login(page);
 	await expect(badge(page)).toHaveText('10');
-	await expect(badge(page)).toBeVisible();
-	const icon = (await gameLink(page).locator('svg').first().boundingBox())!;
-	const pill = (await badge(page).boundingBox())!;
+	await expect(gameLink(page).getByTestId('nav-balance')).toHaveCount(0);
+	const card = page.getByTestId('profile');
 	if (info.project.name === 'mobile') {
-		// Overlaps the icon's area
-		expect(pill.x).toBeLessThan(icon.x + icon.width);
-		expect(pill.x + pill.width).toBeGreaterThan(icon.x);
-		expect(pill.y).toBeLessThan(icon.y + icon.height);
-	} else {
-		const label = (await gameLink(page).getByText('Game', { exact: true }).boundingBox())!;
-		expect(pill.y).toBeGreaterThanOrEqual(label.y + label.height - 1);
+		await expect(card).toBeHidden();
+		return;
 	}
+	await expect(card).toBeVisible();
+	await expect(page.getByTestId('nav-bank')).toHaveText('0 min');
+	// Sits below the theme toggle, which sits below the last nav link
+	const theme = (await page.locator('aside .theme').boundingBox())!;
+	const box = (await card.boundingBox())!;
+	expect(box.y).toBeGreaterThanOrEqual(theme.y + theme.height);
+
+	await page.getByTestId('profile-name').click();
+	await page.getByTestId('profile-name-input').fill('Ace');
+	await page.getByTestId('profile-name-input').press('Enter');
+	await expect(page.getByTestId('profile-name')).toHaveText('Ace');
+	await page.reload();
+	await expect(page.getByTestId('profile-name')).toHaveText('Ace');
+	await expect(page).not.toHaveURL(/\/game$/);
+
+	await card.getByTestId('nav-bank').click();
+	await expect(page).toHaveURL(/\/game$/);
 });

@@ -59,7 +59,7 @@ Copy [`.env.example`](.env.example) to `.env` to change the port or the timezone
 
 You need [Node.js 24 or newer](https://nodejs.org). pnpm is set up for you if it's missing. Get the code with `git clone https://github.com/Kerosenic/Sugar-Rush.git`, or download the ZIP from GitHub (**Code → Download ZIP**) and unzip it somewhere permanent, because the shortcut runs Sugar Rush from that folder.
 
-**Windows**: double-click **`Install-Windows.cmd`** in the Sugar Rush folder. It installs the dependencies, builds the app and puts a **Sugar Rush** shortcut on your desktop and in the Start menu.
+**Windows**: double-click **`Install-Windows.cmd`** in the Sugar Rush folder. It installs the dependencies, builds the app, starts Sugar Rush in the background on `http://localhost:3080` (local only), and sets it to start by itself when you sign in. The **Sugar Rush** shortcut on your desktop and in the Start menu opens that address directly. Set `PORT` before installing to use a different port.
 
 **macOS / Linux**: in a terminal, from the Sugar Rush folder, run:
 
@@ -69,7 +69,7 @@ bash scripts/install.sh
 
 On macOS this puts a **Sugar Rush** app on your desktop, which you can drag into Applications or the Dock. On Linux it adds Sugar Rush to your app menu and desktop. If your desktop asks, choose *Allow Launching*.
 
-Opening the shortcut starts Sugar Rush in the background on `http://127.0.0.1:3000` (local only) and opens it in your default browser. It picks up your computer's timezone; set `TZ_APP` to override it.
+On macOS and Linux, opening the shortcut starts Sugar Rush in the background on `http://127.0.0.1:3000` (local only) and opens it in your default browser. Sugar Rush picks up your computer's timezone; set `TZ_APP` to override it.
 
 | | Data and server log |
 |---|---|
@@ -78,8 +78,8 @@ Opening the shortcut starts Sugar Rush in the background on `http://127.0.0.1:30
 | Linux | `~/.local/share/sugar-rush` |
 
 - **Update**: `git pull` (or download the new ZIP into the same folder), then run the installer again. Your data is kept.
-- **Uninstall**: delete the shortcut(s) and the Sugar Rush folder. Delete the data folder above as well if you want to remove your tasks.
-- **Stop the server**: it keeps running after you close the browser tab, so the next launch is instant. End the `node` process in Task Manager / Activity Monitor, or restart your computer.
+- **Uninstall**: delete the shortcut(s) and the Sugar Rush folder. On Windows, also delete **Sugar Rush Server** from the Startup folder (`Win+R`, `shell:startup`). Delete the data folder above as well if you want to remove your tasks.
+- **Stop the server**: it keeps running after you close the browser tab, so the next launch is instant. On Windows it starts again when you sign in. End the `node` process in Task Manager / Activity Monitor, or restart your computer.
 
 Using Docker instead? Open `http://127.0.0.1:3000` in Chrome or Edge and choose **Install Sugar Rush** from the address bar or menu to get a desktop shortcut.
 
@@ -104,6 +104,8 @@ pnpm --dir web install --frozen-lockfile
 pnpm --dir server dev    # API on :3000
 pnpm --dir web dev       # web on :5173, proxies /api
 ```
+
+On Windows you can double-click `Launch-Live.cmd` instead. It starts both servers in one window with live reload and opens http://localhost:5173. Every file you save shows up right away. It uses a separate database, `%LOCALAPPDATA%\Candy\candy-dev.db`.
 
 Checks and tests:
 

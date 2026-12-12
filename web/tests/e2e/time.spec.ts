@@ -1,4 +1,7 @@
 import { test, expect } from '@playwright/test';
+import { restoreOldCategories } from './legacy-categories.ts';
+
+test.beforeEach(async ({ request }) => { await restoreOldCategories(request); });
 
 // Logs and Done are hidden by default; these tests navigate through them
 test.beforeEach(async ({ page }) => {
@@ -9,6 +12,7 @@ test('consecutive time entries, sleep, review tags and atomic split',async({page
 	const mobile=info.project.name==='mobile';
 	const date=mobile?'2026-11-03':'2026-11-04';
 	await page.goto('/');
+	await page.request.put('/api/time/settings',{data:{unit_min:10,sleep:Array(7).fill({start:1350,end:480})}});
 	await page.getByRole('link',{name:'Logs'}).click();
 	await page.getByLabel('Log date').fill(date);
 	await page.getByRole('button',{name:'Fill in sleep'}).click();
@@ -106,7 +110,7 @@ test('gap filling, task links and step-size switching',async({page},info)=>{
 	await expect(sheet.getByRole('button',{name:'45 min',exact:true})).toBeVisible();
 	await expect(sheet.getByRole('button',{name:'40 min',exact:true})).toHaveCount(0);
 	await sheet.getByRole('button',{name:'Close'}).click();
-	await page.request.put('/api/time/settings',{data:{unit_min:10,sleep_start:1350,sleep_end:480}});
+	await page.request.put('/api/time/settings',{data:{unit_min:10,sleep:Array(7).fill({start:1350,end:480})}});
 });
 
 test('skipped gaps: occupy the timeline, stay out of stats, can be restored',async({page},info)=>{
@@ -168,4 +172,45 @@ test('tag filter lists tagged entries across dates and opens the chosen day',asy
 	await expect(page.getByLabel('Log date')).toHaveValue(older);
 	await expect(page.getByRole('button',{name:/01:00 01:30 Older tagged/})).toBeVisible();
 	await expect(page).not.toHaveURL(/tag=/);
+});
+
+test('per-weekday sleep: tick days in settings, fill by weekday, popup on days with no sleep',async({page},info)=>{
+	const mobile=info.project.name==='mobile';
+	// Mondays and Tuesdays in November 2026
+	const monday=mobile?'2026-11-16':'2026-11-23', tuesday=mobile?'2026-11-17':'2026-11-24';
+	await page.goto('/');
+	await page.request.put('/api/time/settings',{data:{unit_min:10,sleep:Array(7).fill(null)}});
+	await page.goto('/settings');
+	const week=page.locator('.week');
+	await expect(week.getByRole('button',{name:/Mon–Sun No sleep set/})).toBeVisible();
+	await page.getByLabel('Bedtime',{exact:true}).fill('23:00');
+	await page.getByLabel('Wake time',{exact:true}).fill('07:00');
+	await page.getByLabel('Monday',{exact:true}).check();
+	await page.getByRole('button',{name:'Save time settings'}).click();
+	await expect(page.getByText('Time settings saved')).toBeVisible();
+	await expect(week.getByRole('button',{name:/^Mon 23:00 → 07:00/})).toBeVisible();
+	await expect(week.getByRole('button',{name:/Tue–Sun No sleep set/})).toBeVisible();
+	// Reopening shows the saved days ticked
+	await page.reload();
+	await expect(page.getByLabel('Monday',{exact:true})).toBeChecked();
+	await expect(page.getByLabel('Tuesday',{exact:true})).not.toBeChecked();
+	await expect(page.getByLabel('Bedtime',{exact:true})).toHaveValue('23:00');
+
+	await page.goto('/logs?date='+monday);
+	await page.getByRole('button',{name:'Fill in sleep'}).click();
+	await expect(page.getByRole('button',{name:/00:00 07:00 Sleep/})).toBeVisible();
+	await page.goto('/logs?date='+tuesday);
+	await page.getByRole('button',{name:'Fill in sleep'}).click();
+	const popup=page.getByRole('dialog',{name:'No sleep times set'});
+	await expect(popup.getByText('Set sleep times for Tuesdays in Settings first.')).toBeVisible();
+	await popup.getByRole('link',{name:'Edit settings'}).click();
+	await expect(page).toHaveURL(/\/settings$/);
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+
+	// Clicking a row loads it into the form; clearing removes sleep from the ticked days
+	await page.locator('.week').getByRole('button',{name:/^Mon 23:00/}).click();
+	await page.getByRole('button',{name:'Clear ticked days'}).click();
+	await expect(page.getByText('Sleep cleared for the ticked days')).toBeVisible();
+	await expect(page.locator('.week').getByRole('button',{name:/Mon–Sun No sleep set/})).toBeVisible();
+	await page.request.put('/api/time/settings',{data:{unit_min:10,sleep:Array(7).fill({start:1350,end:480})}});
 });

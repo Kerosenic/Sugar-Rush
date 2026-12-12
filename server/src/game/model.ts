@@ -4,7 +4,7 @@
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
-import { journalNow, nowISO } from '../lib/time.ts';
+import { journalNow, nowISO, today } from '../lib/time.ts';
 import { day } from '../focus/model.ts';
 import type { TaskRow } from '../tasks.ts';
 
@@ -15,7 +15,8 @@ const points = z.number().int().min(0).max(100000);
 const milliAmount = (max: number) => z.number().min(0).max(max).refine((n) => Math.abs(n * 1000 - Math.round(n * 1000)) < 1e-6, 'At most three decimals');
 const iso = z.string().max(40).refine((s) => !Number.isNaN(Date.parse(s)), 'Invalid time format');
 
-export const EVENT_KINDS = ['task', 'subtask', 'task_reverse', 'task_adjust', 'work', 'buy', 'spend'] as const;
+export const EVENT_KINDS = ['task', 'subtask', 'task_reverse', 'task_adjust', 'work', 'buy', 'spend', 'expire'] as const;
+export const DEFAULT_CARRY_CAP = 100;
 
 const settingsCore = {
 	enabled: z.boolean(),
@@ -25,8 +26,11 @@ const settingsCore = {
 	price_per_min: milliAmount(100000),
 	updated_at: iso
 };
+/** Most points a balance keeps into a new day; optional so older clients and backups keep working */
+const carryCap = points.optional();
 export const settingsInput = z.strictObject({
 	...settingsCore,
+	carry_cap: carryCap,
 	tier_points: z.record(z.string().regex(/^\d{1,6}$/), points)
 });
 export const eventInput = z.discriminatedUnion('kind', [
@@ -43,18 +47,18 @@ const eventStored = z.strictObject({
 	date: day, minute, created_at: z.string().max(40)
 });
 export const gameBackup = z.strictObject({
-	settings: z.strictObject(settingsCore),
+	settings: z.strictObject({ ...settingsCore, carry_cap: carryCap }),
 	tier_points: z.array(z.strictObject({ tier_id: z.number().int().min(1), points })).max(1000),
 	events: z.array(eventStored).max(500000),
 	awards: z.array(z.strictObject({ task_id: id, event_id: eventStored.shape.id, points_milli: z.number().int() })).max(200000)
 });
 
 export type GameSettings = {
-	enabled: boolean; default_points: number; subtask_bonus: number; work_rate: number; price_per_min: number;
+	enabled: boolean; default_points: number; subtask_bonus: number; work_rate: number; price_per_min: number; carry_cap: number;
 	tier_points: Record<string, number>; updated_at: string;
 };
 export type GameEvent = z.infer<typeof eventStored>;
-type SettingsRow = { enabled: number; default_points: number; subtask_bonus: number; work_rate_milli: number; price_milli: number; updated_at: string };
+type SettingsRow = { enabled: number; default_points: number; subtask_bonus: number; work_rate_milli: number; price_milli: number; carry_cap: number; updated_at: string };
 
 export function migrateGame(db: DatabaseSync) {
 	let version = db.prepare("SELECT value FROM meta WHERE key='game_schema'").get()?.value;
@@ -84,26 +88,48 @@ export function migrateGame(db: DatabaseSync) {
 		`);
 		version = 1;
 	}
-	if (version !== 1) throw new Error('Cannot open a game database from a newer version');
+	if (version === 1) {
+		// v2: daily carry-over cap. SQLite cannot widen the event kind CHECK in place, so the ledger table is rebuilt.
+		// settled_date starts at today, so an upgrade never takes points away before the next day begins.
+		db.exec(`
+			ALTER TABLE game_settings ADD COLUMN carry_cap INTEGER NOT NULL DEFAULT ${DEFAULT_CARRY_CAP} CHECK(carry_cap BETWEEN 0 AND 100000);
+			ALTER TABLE game_settings ADD COLUMN settled_date TEXT NULL;
+			CREATE TABLE game_event_v2 (
+				seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE,
+				kind TEXT NOT NULL CHECK(kind IN ('task','subtask','task_reverse','task_adjust','work','buy','spend','expire')),
+				points_milli INTEGER NOT NULL, bank_sec INTEGER NOT NULL DEFAULT 0, ref TEXT NULL,
+				date TEXT NOT NULL, minute INTEGER NOT NULL CHECK(minute BETWEEN 0 AND 1439), created_at TEXT NOT NULL
+			);
+			INSERT INTO game_event_v2(seq,id,kind,points_milli,bank_sec,ref,date,minute,created_at)
+				SELECT seq,id,kind,points_milli,bank_sec,ref,date,minute,created_at FROM game_event ORDER BY seq;
+			DROP TABLE game_event;
+			ALTER TABLE game_event_v2 RENAME TO game_event;
+			CREATE INDEX idx_game_event_ref ON game_event(ref);
+			UPDATE meta SET value=2 WHERE key='game_schema';
+		`);
+		db.prepare('UPDATE game_settings SET settled_date=? WHERE id=1').run(today());
+		version = 2;
+	}
+	if (version !== 2) throw new Error('Cannot open a game database from a newer version');
 }
 
 const toMilli = (n: number) => Math.round(n * 1000);
 
 export function gameSettings(db: DatabaseSync): GameSettings {
-	const r = db.prepare('SELECT enabled,default_points,subtask_bonus,work_rate_milli,price_milli,updated_at FROM game_settings WHERE id=1').get() as unknown as SettingsRow;
+	const r = db.prepare('SELECT enabled,default_points,subtask_bonus,work_rate_milli,price_milli,carry_cap,updated_at FROM game_settings WHERE id=1').get() as unknown as SettingsRow;
 	const tier_points: Record<string, number> = {};
 	for (const t of db.prepare('SELECT tier_id,points FROM game_tier_points ORDER BY tier_id').all() as { tier_id: number; points: number }[]) tier_points[String(t.tier_id)] = t.points;
 	return {
 		enabled: r.enabled === 1, default_points: r.default_points, subtask_bonus: r.subtask_bonus,
-		work_rate: r.work_rate_milli / 1000, price_per_min: r.price_milli / 1000, tier_points, updated_at: r.updated_at
+		work_rate: r.work_rate_milli / 1000, price_per_min: r.price_milli / 1000, carry_cap: r.carry_cap, tier_points, updated_at: r.updated_at
 	};
 }
 
 const isEnabled = (db: DatabaseSync) => (db.prepare('SELECT enabled FROM game_settings WHERE id=1').get() as { enabled: number }).enabled === 1;
 
-function writeSettings(db: DatabaseSync, s: Omit<GameSettings, 'tier_points'>) {
-	db.prepare('UPDATE game_settings SET enabled=?,default_points=?,subtask_bonus=?,work_rate_milli=?,price_milli=?,updated_at=? WHERE id=1')
-		.run(Number(s.enabled), s.default_points, s.subtask_bonus, toMilli(s.work_rate), toMilli(s.price_per_min), new Date(s.updated_at).toISOString());
+function writeSettings(db: DatabaseSync, s: Omit<GameSettings, 'tier_points' | 'carry_cap'> & { carry_cap?: number }) {
+	db.prepare('UPDATE game_settings SET enabled=?,default_points=?,subtask_bonus=?,work_rate_milli=?,price_milli=?,carry_cap=COALESCE(?,carry_cap),updated_at=? WHERE id=1')
+		.run(Number(s.enabled), s.default_points, s.subtask_bonus, toMilli(s.work_rate), toMilli(s.price_per_min), s.carry_cap ?? null, new Date(s.updated_at).toISOString());
 }
 
 function writeTierPoints(db: DatabaseSync, rows: { tier_id: number; points: number }[]) {
@@ -125,6 +151,22 @@ export function saveGameSettings(db: DatabaseSync, s: z.infer<typeof settingsInp
 	writeSettings(db, s);
 	writeTierPoints(db, Object.entries(s.tier_points).map(([k, v]) => ({ tier_id: Number(k), points: v })));
 	return gameSettings(db);
+}
+
+/**
+ * Daily rollover, applied lazily before any ledger read or write: on the first call of a new `TZ_APP` day,
+ * a balance above `carry_cap` loses the excess through one `expire` event (dated the new day, minute 0).
+ * Skipped days collapse into that one event; a balance at or below the cap (or negative) is left alone.
+ */
+export function settleDay(db: DatabaseSync, date = today()) {
+	const r = db.prepare('SELECT carry_cap,settled_date FROM game_settings WHERE id=1').get() as { carry_cap: number; settled_date: string | null };
+	if (r.settled_date !== null && r.settled_date >= date) return;
+	db.prepare('UPDATE game_settings SET settled_date=? WHERE id=1').run(date);
+	if (r.settled_date === null) return;
+	const balance = (db.prepare('SELECT COALESCE(SUM(points_milli),0) AS p FROM game_event').get() as { p: number }).p;
+	const excess = balance - toMilli(r.carry_cap);
+	if (excess <= 0) return;
+	insertEvent(db, { id: `expire_${randomUUID()}`, kind: 'expire', points_milli: -excess, bank_sec: 0, ref: null, date, minute: 0, created_at: nowISO() });
 }
 
 /** Points balance (may be negative) and bought free time (never shown below 0) */
@@ -165,6 +207,7 @@ export function recentEvents(db: DatabaseSync, limit: number) {
 }
 
 function serverEvent(db: DatabaseSync, kind: GameEvent['kind'], points_milli: number, ref: string, id = `${kind}_${randomUUID()}`, when = journalNow()) {
+	settleDay(db);
 	return insertEvent(db, { id, kind, points_milli, bank_sec: 0, ref, date: when.date, minute: when.minute, created_at: nowISO() }).row;
 }
 
@@ -245,4 +288,6 @@ export function restoreGame(db: DatabaseSync, g: z.infer<typeof gameBackup>) {
 	for (const e of g.events) insertEvent(db, e);
 	const award = db.prepare('INSERT OR REPLACE INTO game_task_award(task_id,event_id,points_milli) VALUES(?,?,?)');
 	for (const a of g.awards) award.run(a.task_id, a.event_id, a.points_milli);
+	// The restored balance counts as today's: the next rollover happens tomorrow
+	db.prepare('UPDATE game_settings SET settled_date=? WHERE id=1').run(today());
 }

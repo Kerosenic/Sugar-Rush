@@ -79,25 +79,60 @@ $writer.Flush()
 [System.IO.File]::WriteAllBytes($iconPath, $stream.ToArray())
 $writer.Dispose()
 
-# 4. Desktop and Start Menu shortcuts
-Step 'Creating shortcuts'
+# 4. Stop Sugar Rush servers started by the launcher (any port), so the new build is served
+#    and server.log is free. They are the cmd wrappers that redirect into our log file.
+$port = if ($env:PORT) { [int]$env:PORT } else { 3080 }
+$logPath = Join-Path $dataRoot 'server.log'
+$processes = Get-CimInstance Win32_Process
+$wrappers = $processes | Where-Object { $_.Name -eq 'cmd.exe' -and $_.CommandLine -and $_.CommandLine.Contains($logPath) }
+if ($wrappers) {
+	Step 'Stopping the running Sugar Rush server'
+	foreach ($wrapper in $wrappers) {
+		$processes | Where-Object { $_.ParentProcessId -eq $wrapper.ProcessId } |
+			ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+		Stop-Process -Id $wrapper.ProcessId -Force -ErrorAction SilentlyContinue
+	}
+	Start-Sleep -Milliseconds 500
+}
+
+# 5. Start the server at login, hidden
+Step 'Starting Sugar Rush automatically at login'
+$powershellExe = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+$launcherArgs = "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$launcher`""
 $shell = New-Object -ComObject WScript.Shell
-$targets = @(
-	(Join-Path ([Environment]::GetFolderPath('Desktop')) 'Sugar Rush.lnk'),
-	(Join-Path ([Environment]::GetFolderPath('Programs')) 'Sugar Rush.lnk')
-)
-foreach ($target in $targets) {
-	$shortcut = $shell.CreateShortcut($target)
-	$shortcut.TargetPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-	$shortcut.Arguments = "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$launcher`""
-	$shortcut.WorkingDirectory = $projectRoot
-	$shortcut.IconLocation = "$iconPath,0"
-	$shortcut.Description = 'Sugar Rush: to-do list, time log and candy jar'
-	$shortcut.WindowStyle = 7  # minimized, so no console flashes up
-	$shortcut.Save()
+$startupLink = Join-Path ([Environment]::GetFolderPath('Startup')) 'Sugar Rush Server.lnk'
+$shortcut = $shell.CreateShortcut($startupLink)
+$shortcut.TargetPath = $powershellExe
+$shortcut.Arguments = $launcherArgs
+$shortcut.WorkingDirectory = $projectRoot
+$shortcut.IconLocation = "$iconPath,0"
+$shortcut.Description = 'Starts the Sugar Rush server in the background'
+$shortcut.WindowStyle = 7  # minimized, so no console flashes up
+$shortcut.Save()
+Write-Host "    $startupLink"
+
+# 6. Desktop and Start Menu links that open the app directly
+Step 'Creating shortcuts'
+$appUrl = "http://localhost:$port/"
+foreach ($folder in @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs'))) {
+	# Older installs used a .lnk that ran the launcher; the .url link replaces it
+	Remove-Item -LiteralPath (Join-Path $folder 'Sugar Rush.lnk') -ErrorAction SilentlyContinue
+	$target = Join-Path $folder 'Sugar Rush.url'
+	Set-Content -LiteralPath $target -Encoding Default -Value @(
+		'[InternetShortcut]',
+		"URL=$appUrl",
+		"IconFile=$iconPath",
+		'IconIndex=0'
+	)
 	Write-Host "    $target"
 }
 
+# 7. Start the server now so the shortcut works right away
+Step 'Starting Sugar Rush'
+& $powershellExe -NoProfile -ExecutionPolicy Bypass -File $launcher
+if ($LASTEXITCODE -ne 0) { throw 'Sugar Rush could not be started.' }
+
 Write-Host ''
-Write-Host 'Sugar Rush is installed. Double-click "Sugar Rush" on your desktop to start it.' -ForegroundColor Green
+Write-Host "Sugar Rush is installed and running at $appUrl" -ForegroundColor Green
+Write-Host 'Double-click "Sugar Rush" on your desktop to open it. The server starts by itself when you sign in.'
 Write-Host "Your data is stored in $dataRoot"

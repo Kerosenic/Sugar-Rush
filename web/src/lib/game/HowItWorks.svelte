@@ -35,6 +35,8 @@
 			<dd>A short break right after a finished focus is free. Long breaks and Break-mode stopwatch use your free time — it counts down under the timer.</dd>
 			<dt>Running out</dt>
 			<dd>When free time hits 0 the break pauses with a chime; buy more or go back to work.</dd>
+			<dt>New day</dt>
+			<dd>Points refresh every day: at most {pts(s.carry_cap)} carry over from yesterday, the rest expire.</dd>
 			<dt>Fair play</dt>
 			<dd>Unchecking a task takes its points back.</dd>
 		</dl>

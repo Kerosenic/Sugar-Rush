@@ -1,9 +1,12 @@
 <script lang="ts">
 	import PixelIcon from '#lib/PixelIcon.svelte';
-	// Settings - time categories: list plus a sheet to edit. Built-in categories can change name, color, default bucket and common titles, be reset, and be deleted (archived and hidden from this list, since their primary colors anchor stats) and restored in bulk; custom ones also pick primary colors, archive and delete.
+	// Settings - time categories: list plus a sheet to edit. Built-in categories can change name, color, default bucket and common titles, be reset, and be deleted (archived and hidden from this list, since their primary colors anchor stats) and restored in bulk; custom ones also pick primary colors, archive and delete. Task-tier categories share their
+	// name and color with the task tier (editing either updates both); they pick primary colors, archive and reset, but are only
+	// deleted by deleting the tier in Settings → Tiers.
 	import { onMount } from 'svelte';
 	import { ApiError, errorText } from '#lib/api.ts';
 	import Sheet from '#lib/Sheet.svelte';
+	import { taxonomy } from '#lib/taxonomy.svelte.ts';
 	import { toast } from '#lib/toast.svelte.ts';
 	import { cachedConfig, loadConfig } from './cache.ts';
 	let { loadInitialConfig }: { loadInitialConfig: typeof loadConfig } = $props();
@@ -47,6 +50,7 @@
 		editing = { id: c?.id ?? null, base: c };
 	}
 	const close = () => { if (!busy) editing = null; };
+	const isTier = $derived(editing?.base?.tier !== undefined);
 
 	function addTitle() {
 		const t = newTitle.trim();
@@ -56,12 +60,15 @@
 
 	async function run(action: () => Promise<unknown>, message: string) {
 		if (busy) return;
+		const isTierEdit = isTier;
 		busy = true; formError = '';
 		try {
 			await action();
 			original = JSON.stringify(form);
 			editing = null;
 			toast.show(message, null, 2400);
+			// A tier category's name and color are the task tier's
+			if (isTierEdit) void taxonomy.reload();
 			await load();
 		} catch (e) {
 			formError = e instanceof ApiError && e.status === 409 ? e.message : errorText(e);
@@ -107,7 +114,7 @@
 			{#each visible as c (c.id)}
 				<button class="item" class:off={c.archived} onclick={() => open(c)}>
 					<i style:background={c.color}></i>
-					<span><strong>{c.name}</strong><small>{BUCKETS[c.bucket]} · primary colors {mixLabel(c.weights)}{c.titles.length ? ' · ' + c.titles.length + ' common events' : ''}{c.archived ? ' · archived' : ''}</small></span>
+					<span><strong>{c.name}</strong><small>{c.tier !== undefined ? 'Task tier · ' : ''}{BUCKETS[c.bucket]} · primary colors {mixLabel(c.weights)}{c.titles.length ? ' · ' + c.titles.length + ' common events' : ''}{c.archived ? ' · archived' : ''}</small></span>
 					<PixelIcon name="chevron-right" size={16} />
 				</button>
 			{/each}
@@ -120,7 +127,8 @@
 {#if editing}
 	<Sheet title={editing.id ? 'Edit category' : 'New category'} {close} {dirty} locked={busy}>
 		<form class="form" onsubmit={(e) => { e.preventDefault(); save(); }}>
-			<label>Name<input bind:value={form.name} maxlength="40" placeholder="e.g. Piano practice" required/></label>
+			<label>Name<input bind:value={form.name} maxlength={isTier ? 24 : 40} placeholder="e.g. Piano practice" required/></label>
+			{#if isTier}<p class="label">Follows a task tier: its name and color are the tier's, so changing them here renames or recolors the tier too.</p>{/if}
 
 			<div class="group" role="group" aria-label="Color">
 				<span>Color</span>
@@ -166,10 +174,10 @@
 
 			{#if formError}<div class="notice warn" role="alert">{formError}</div>{/if}
 			<div class="sheet-foot">
-				{#if editing.id}
+				{#if editing.id && !isTier}
 					<button type="button" class="danger" disabled={busy} onclick={remove} onblur={() => (confirming = null)}>{confirming === 'delete' ? 'Confirm delete' : 'Delete'}</button>
 				{/if}
-				{#if editing.base?.builtin}
+				{#if editing.base?.builtin || isTier}
 					<button type="button" class="danger" disabled={busy} onclick={reset} onblur={() => (confirming = null)}>{confirming === 'reset' ? 'Confirm reset' : 'Reset'}</button>
 				{/if}
 				<button class="btn sm grow" disabled={busy || !form.name.trim()}>Save</button>

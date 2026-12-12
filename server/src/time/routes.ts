@@ -8,7 +8,7 @@ import { nowISO, today } from '../lib/time.ts';
 import { TZ_APP } from '../config.ts';
 import { day, entryFields, id, parse, prefsSchema, tagSchema } from './model.ts';
 import { categoryInput, createCategory, listCategories, removeCategory, updateCategory } from './categories.ts';
-import { applySleep, asTag, createEntries, entries, entriesByTag, one, settings, splitEntry, tags, tagUsage, writeEntry } from './entries.ts';
+import { applySleep, asTag, createEntries, entries, entriesByTag, one, saveSettings, settings, splitEntry, tags, tagUsage, writeEntry } from './entries.ts';
 import { summarize } from './stats.ts';
 
 async function body(c: Context) {
@@ -28,7 +28,7 @@ export function timeRoutes(db: DatabaseSync) {
 	r.get('/config', (c) => c.json({ today: today(), time_zone: TZ_APP, categories: listCategories(db), settings: settings(db), tags: tags(db), tag_usage: tagUsage(db) }));
 	r.put('/settings', async (c) => {
 		const p = parse(prefsSchema, await body(c));
-		db.prepare('UPDATE time_settings SET unit_min=?,sleep_start=?,sleep_end=? WHERE id=1').run(p.unit_min,p.sleep_start,p.sleep_end);
+		saveSettings(db, p);
 		return c.json(p);
 	});
 	r.post('/categories', async (c) => {

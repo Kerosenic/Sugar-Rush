@@ -7,10 +7,18 @@ export interface Category {
 	id: string; name: string; color: string; weights: number[]; bucket: Bucket; titles: string[];
 	/** Built-in categories: cannot be deleted or have primary colors changed; system = 'Skipped', hidden from the editor and quick capture */
 	builtin: boolean; system: boolean; archived: boolean;
+	/** Task tier this category follows: name and color are the tier's, the primary-color mix is editable */
+	tier?: number;
 }
 export type CategoryInput = Pick<Category, 'name' | 'color' | 'bucket' | 'titles'> & { weights?: number[]; archived?: boolean };
 export const BUCKETS: Record<Bucket, string> = { discretionary: 'Discretionary', necessary: 'Necessary', sleep: 'Sleep', stolen: 'Stolen' };
-export interface Prefs { unit_min: number; sleep_start: number; sleep_end: number }
+export interface SleepWindow { start: number; end: number }
+/** `sleep` holds one entry per weekday, Monday first; null = no sleep set for that day */
+export interface Prefs { unit_min: number; sleep: (SleepWindow | null)[] }
+export const WEEKDAYS = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+export const WEEKDAY_NAMES = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+/** Index into `Prefs.sleep` (Monday = 0) for a YYYY-MM-DD date */
+export const weekday = (date: string) => (new Date(date + 'T00:00:00Z').getUTCDay() + 6) % 7;
 export interface Tag { id: string; name: string; description: string; archived?: boolean }
 export type TagUsage = Record<string, number>;
 export interface Config { today: string; time_zone?: string; settings: Prefs; categories: Category[]; tags: Tag[]; tag_usage?: TagUsage }
