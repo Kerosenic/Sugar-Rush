@@ -373,6 +373,13 @@ class FocusStore {
 		await this.refreshStats();
 	}
 
+	/** Send rejected sessions again (e.g. after the server was updated to a version that accepts them) */
+	retryFailed() {
+		this.outbox = this.outbox.map(({ error: _, ...p }) => p);
+		save(K_OUTBOX, this.outbox);
+		void this.flush();
+	}
+
 	discardFailed() {
 		this.outbox = this.outbox.filter((p) => !p.error);
 		save(K_OUTBOX, this.outbox);

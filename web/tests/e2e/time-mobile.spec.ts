@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
-import { restoreOldCategories } from './legacy-categories.ts';
+import { journalCategories } from './legacy-categories.ts';
 
-test.beforeEach(async ({ request }) => { await restoreOldCategories(request); });
+test.beforeEach(async ({ request }) => { await journalCategories(request); });
 
 // Logs and Done are hidden by default; these tests navigate through them
 test.beforeEach(async ({ page }) => {
@@ -24,7 +24,8 @@ test('a late-arriving common event does not change the option under the finger',
 	await page.goto('/logs?date=' + date);
 	let release!: () => void;
 	const held = new Promise<void>(resolve => { release = resolve; });
-	await page.route('**/api/time/suggestions?category_id=growth', async route => {
+	const { growth } = await journalCategories(page.request);
+	await page.route('**/api/time/suggestions?category_id=' + growth, async route => {
 		await held;
 		await route.fulfill({json: ['Late history event']});
 	});
@@ -41,10 +42,13 @@ test('a late-arriving common event does not change the option under the finger',
 	await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
 	await page.touchscreen.tap(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
 	await expect(sheet.getByText('Reading', {exact: true})).toBeVisible();
-	await sheet.getByRole('button', {name: '8', exact: true}).tap();
+	await sheet.getByRole('group', {name: 'Happiness'}).getByRole('button', {name: '8', exact: true}).tap();
+	await sheet.getByRole('group', {name: 'Meaning'}).getByRole('button', {name: '6', exact: true}).tap();
+	await sheet.getByLabel('Note').fill('Quiet morning');
+	await sheet.getByRole('button', {name: 'Save', exact: true}).tap();
 	await expect(sheet.getByLabel('Start time')).toHaveValue('00:20');
 	const rows = await (await page.request.get('/api/time/entries?date=' + date)).json();
-	expect(rows).toMatchObject([{title: 'Reading', happiness: 8, duration_min: 20}]);
+	expect(rows).toMatchObject([{title: 'Reading', happiness: 8, meaning: 6, note: 'Quiet morning', duration_min: 20}]);
 });
 
 test('consecutive quick captures keep one browser history entry; back closes the sheet before leaving the list', async({page}, info)=>{
@@ -62,7 +66,8 @@ test('consecutive quick captures keep one browser history entry; back closes the
 		await sheet.getByRole('button',{name:'20 min',exact:true}).tap();
 		await sheet.getByRole('button',{name:/Mind \/ Growth/}).tap();
 		await sheet.getByRole('button',{name:'Reading',exact:true}).tap();
-		await sheet.getByRole('button',{name:'8',exact:true}).tap();
+		await sheet.getByRole('group',{name:'Happiness'}).getByRole('button',{name:'8',exact:true}).tap();
+		await sheet.getByRole('button',{name:'Save',exact:true}).tap();
 		await expect(sheet.getByLabel('Start time')).toHaveValue(end);
 	}
 	expect(await page.evaluate(()=>history.length)).toBe(initialLength+1);
@@ -87,8 +92,8 @@ for (const width of [320,390]) {
 		const name='Buddy '+width;
 		const tag=await (await page.request.post('/api/time/tags',{data:{name,description:''}})).json();
 		const entries=await page.request.post('/api/time/entries',{
-			data:[{date,start_min:0,duration_min:40,title,category_id:'growth',happiness:9,meaning:'high',tags:[tag.id]},
-				{date,start_min:40,duration_min:20,title:'Walk',category_id:'body',happiness:3,meaning:'neutral'}]
+			data:[{date,start_min:0,duration_min:40,title,category_id:'untiered',happiness:9,meaning:9,tags:[tag.id]},
+				{date,start_min:40,duration_min:20,title:'Walk',category_id:'maintenance',happiness:3,meaning:4}]
 		});
 		expect(entries.ok()).toBe(true);
 		const nav=page.locator('aside');
@@ -97,7 +102,7 @@ for (const width of [320,390]) {
 		await expect(page.getByRole('button',{name:new RegExp(title)})).toBeVisible();
 		await expectNoOverflow(page);
 		await page.getByRole('button',{name:'Review',exact:true}).tap();
-		await expect(page.getByRole('heading',{name:'Primary color split'})).toBeVisible();
+		await expect(page.getByRole('heading',{name:'Time by bucket'})).toBeVisible();
 		await expect(page.getByRole('heading',{name:'Tags',exact:true})).toBeVisible();
 		await expectNoOverflow(page);
 		await page.evaluate(()=>window.scrollTo(0,document.documentElement.scrollHeight));

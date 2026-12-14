@@ -145,7 +145,8 @@
 	{#if f.failed.length}
 		<div class="notice warn row" role="alert">
 			<span>{f.failed.length} session{f.failed.length > 1 ? 's' : ''} could not be saved: {f.failed[0].error}</span>
-			<span class="spacer"></span><button class="link" onclick={() => f.discardFailed()}>Discard</button>
+			<span class="spacer"></span><button class="link" onclick={() => f.retryFailed()}>Retry</button>
+			<button class="link" onclick={() => f.discardFailed()}>Discard</button>
 		</div>
 	{:else if f.error}
 		<div class="notice warn" role="alert">{f.error}</div>

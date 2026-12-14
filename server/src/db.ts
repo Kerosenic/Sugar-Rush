@@ -7,6 +7,7 @@ import { migrateTime } from './time/model.ts';
 import { migrateFocus } from './focus/model.ts';
 import { migrateGame } from './game/model.ts';
 import { migrateFavorites } from './favorites.ts';
+import { migrateOffline } from './offline.ts';
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS task (
@@ -65,6 +66,7 @@ export function openDb(path: string): DatabaseSync {
 	tx(db, () => migrateFocus(db));
 	tx(db, () => migrateGame(db));
 	tx(db, () => migrateFavorites(db));
+	tx(db, () => migrateOffline(db));
 	return db;
 }
 

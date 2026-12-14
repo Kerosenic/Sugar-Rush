@@ -5,6 +5,11 @@ import { outbox } from './outbox.svelte.ts';
 import { mergeEntries } from './storage.ts';
 
 export type JournalMode = 'capture' | 'review';
+/** Review stats range ending on the selected date: the day, rolling 7 or 30 days, or a custom start */
+export type JournalSpan = 'day' | 'week' | 'month' | 'custom';
+const SPANS: readonly JournalSpan[] = ['day', 'week', 'month', 'custom'];
+/** Longest stats range the server accepts */
+export const MAX_RANGE_DAYS = 366;
 
 export function calendarDate(value: string | null) {
 	if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return '';
@@ -24,11 +29,20 @@ export class Journal {
 	summary = $state.raw<Summary | null>(null);
 	date = $state('');
 	mode = $state<JournalMode>('capture');
-	week = $state(false);
+	span = $state<JournalSpan>('day');
+	/** First day of a custom range; the range ends on `date` */
+	customFrom = $state('');
 	offline = $state(false);
 	refreshing = $state(false);
 	error = $state('');
-	from = $derived(this.week && this.mode === 'review' && this.date ? shiftDay(this.date, -6) : this.date);
+	from = $derived.by(() => {
+		const { date, span, customFrom } = this;
+		if (this.mode !== 'review' || !date) return date;
+		if (span === 'week') return shiftDay(date, -6);
+		if (span === 'month') return shiftDay(date, -29);
+		if (span === 'custom' && customFrom && customFrom <= date && customFrom >= shiftDay(date, 1 - MAX_RANGE_DAYS)) return customFrom;
+		return date;
+	});
 
 	private rowDate = '';
 	private summaryKey = '';
@@ -41,12 +55,19 @@ export class Journal {
 		this.mounted = true;
 		this.offline = !navigator.onLine;
 		this.config = cachedConfig();
-		this.mode = url.searchParams.get('view') === 'review' ? 'review' : 'capture';
-		this.week = url.searchParams.get('span') === 'week' && this.mode === 'review';
+		this.view(url);
 		const date = calendarDate(url.searchParams.get('date'));
 		this.hasExplicitDate = Boolean(date);
 		this.date = date || this.config?.today || '';
 		void this.reload();
+	}
+
+	/** Reads the mode and review range from `view`, `span` and `from` query params */
+	view(url: URL) {
+		this.mode = url.searchParams.get('view') === 'review' ? 'review' : 'capture';
+		const span = url.searchParams.get('span') as JournalSpan | null;
+		this.span = this.mode === 'review' && span && SPANS.includes(span) ? span : 'day';
+		this.customFrom = this.span === 'custom' ? calendarDate(url.searchParams.get('from')) : '';
 	}
 
 	stop() {

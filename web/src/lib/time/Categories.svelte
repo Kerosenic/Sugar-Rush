@@ -1,8 +1,9 @@
 <script lang="ts">
 	import PixelIcon from '#lib/PixelIcon.svelte';
-	// Settings - time categories: list plus a sheet to edit. Built-in categories can change name, color, default bucket and common titles, be reset, and be deleted (archived and hidden from this list, since their primary colors anchor stats) and restored in bulk; custom ones also pick primary colors, archive and delete. Task-tier categories share their
-	// name and color with the task tier (editing either updates both); they pick primary colors, archive and reset, but are only
-	// deleted by deleting the tier in Settings → Tiers.
+	// Settings - time categories: list plus a sheet to edit.
+	// Built-in categories can change name, color and common titles, be reset, and be deleted (archived and hidden from this list)
+	// and restored in bulk; custom ones also archive and delete. Task-tier categories share their name and color with the task tier
+	// (editing either updates both); they archive and reset, but are only deleted by deleting the tier in Settings → Tiers.
 	import { onMount } from 'svelte';
 	import { ApiError, errorText } from '#lib/api.ts';
 	import Sheet from '#lib/Sheet.svelte';
@@ -10,19 +11,15 @@
 	import { toast } from '#lib/toast.svelte.ts';
 	import { cachedConfig, loadConfig } from './cache.ts';
 	let { loadInitialConfig }: { loadInitialConfig: typeof loadConfig } = $props();
-	import { BUCKETS, time, type Bucket, type Category, type CategoryInput } from './client.ts';
+	import { time, type Category, type CategoryInput } from './client.ts';
+	import { watchJournal } from './storage.ts';
 
 	const SWATCHES = ['#4A90E2', '#F5B74F', '#E86A58', '#82AC89', '#EB9654', '#A38AC4', '#5BB5B0', '#E57FA8', '#8D99AE', '#C9A27E', '#E5E7EB', '#D93848'];
-	const MIXES: { label: string; weights: number[] }[] = [
-		{ label: 'None', weights: [0, 0, 0] }, { label: 'Growth', weights: [1, 0, 0] }, { label: 'Connection', weights: [0, 1, 0] }, { label: 'Body', weights: [0, 0, 1] },
-		{ label: 'Growth + Connection', weights: [.5, .5, 0] }, { label: 'Connection + Body', weights: [0, .5, .5] }, { label: 'Growth + Body', weights: [.5, 0, .5] }
-	];
-	const mixLabel = (w: number[]) => MIXES.find((m) => m.weights.every((v, i) => Math.abs(v - w[i]) < 1e-6))?.label ?? 'Custom';
 
 	let list = $state<Category[] | null>(null);
 	let error = $state('');
 	let editing = $state<{ id: string | null; base: Category | null } | null>(null);
-	let form = $state<CategoryInput & { weights: number[]; archived: boolean }>({ name: '', color: SWATCHES[0], bucket: 'discretionary', titles: [], weights: [0, 0, 0], archived: false });
+	let form = $state<CategoryInput & { archived: boolean }>({ name: '', color: SWATCHES[0], titles: [], archived: false });
 	let original = '';
 	let newTitle = $state('');
 	let busy = $state(false), formError = $state(''), confirming = $state<'delete' | 'reset' | null>(null);
@@ -38,13 +35,16 @@
 		} catch (e) { error = errorText(e); }
 	}
 	onMount(() => {
-		list = cachedConfig()?.categories ?? null;
+		const conf = cachedConfig();
+		list = conf?.categories ?? null;
 		void load(loadInitialConfig);
+		// Tier edits elsewhere in Settings rename or recolor tier categories
+		return watchJournal((change) => { if (change.type === 'config') void load(); });
 	});
 
 	function open(c: Category | null) {
-		form = c ? { name: c.name, color: c.color, bucket: c.bucket, titles: [...c.titles], weights: [...c.weights], archived: c.archived }
-			: { name: '', color: SWATCHES[(visible.length) % SWATCHES.length], bucket: 'discretionary', titles: [], weights: [0, 0, 0], archived: false };
+		form = c ? { name: c.name, color: c.color, titles: [...c.titles], archived: c.archived }
+			: { name: '', color: SWATCHES[(visible.length) % SWATCHES.length], titles: [], archived: false };
 		original = JSON.stringify(form);
 		newTitle = ''; formError = ''; confirming = null;
 		editing = { id: c?.id ?? null, base: c };
@@ -76,8 +76,8 @@
 	}
 	function save() {
 		addTitle();
-		const input: CategoryInput = { name: form.name.trim(), color: form.color, bucket: form.bucket, titles: form.titles };
-		if (!editing?.base?.builtin) Object.assign(input, { weights: form.weights, archived: form.archived });
+		const input: CategoryInput = { name: form.name.trim(), color: form.color, titles: form.titles };
+		if (!editing?.base?.builtin) input.archived = form.archived;
 		const id = editing?.id;
 		void run(() => id ? time.saveCategory(id, input) : time.addCategory(input), id ? 'Category saved' : 'Category added');
 	}
@@ -86,7 +86,7 @@
 		if (confirming !== 'delete') { confirming = 'delete'; return; }
 		const id = editing.id, base = editing.base;
 		// Built-ins are archived rather than removed: their entries keep showing and counting, and Restore brings them back
-		if (base?.builtin) void run(() => time.saveCategory(id, { name: base.name, color: base.color, bucket: base.bucket, titles: base.titles, archived: true }), 'Category deleted');
+		if (base?.builtin) void run(() => time.saveCategory(id, { name: base.name, color: base.color, titles: base.titles, archived: true }), 'Category deleted');
 		else void run(() => time.removeCategory(id), 'Category deleted');
 	}
 	function reset() {
@@ -99,7 +99,7 @@
 		if (busy) return;
 		busy = true;
 		try {
-			for (const c of deleted) await time.saveCategory(c.id, { name: c.name, color: c.color, bucket: c.bucket, titles: c.titles, archived: false });
+			for (const c of deleted) await time.saveCategory(c.id, { name: c.name, color: c.color, titles: c.titles, archived: false });
 			toast.show('Categories restored', null, 2400);
 		} catch (e) { error = errorText(e); }
 		finally { busy = false; await load(); }
@@ -108,13 +108,13 @@
 
 <section class="card stack" aria-label="Time categories">
 	<div class="head"><h2 class="h2">Time categories</h2><button class="btn ghost sm" disabled={!list} onclick={() => open(null)}>New category</button></div>
-	<p class="label">The categories available in quick capture. The default bucket decides whether this time counts as discretionary, necessary, sleep or stolen; a single entry can still be changed in review.</p>
+	<p class="label">The categories available in quick capture.</p>
 	{#if list}
 		<div class="list">
 			{#each visible as c (c.id)}
 				<button class="item" class:off={c.archived} onclick={() => open(c)}>
 					<i style:background={c.color}></i>
-					<span><strong>{c.name}</strong><small>{c.tier !== undefined ? 'Task tier · ' : ''}{BUCKETS[c.bucket]} · primary colors {mixLabel(c.weights)}{c.titles.length ? ' · ' + c.titles.length + ' common events' : ''}{c.archived ? ' · archived' : ''}</small></span>
+					<span><strong>{c.name}</strong><small>{[c.tier !== undefined && 'Task tier', c.titles.length && c.titles.length + ' common events', c.archived && 'archived'].filter(Boolean).join(' · ') || 'No common events'}</small></span>
 					<PixelIcon name="chevron-right" size={16} />
 				</button>
 			{/each}
@@ -140,21 +140,6 @@
 					</label>
 				</div>
 			</div>
-
-			<div class="group" role="group" aria-label="Default time bucket">
-				<span>Default time bucket</span>
-				<div class="seg grid4">{#each Object.entries(BUCKETS) as [id, name]}<button type="button" aria-pressed={form.bucket === id} onclick={() => (form.bucket = id as Bucket)}>{name}</button>{/each}</div>
-			</div>
-
-			{#if editing.base?.builtin}
-				<p class="label">Primary colors: {mixLabel(form.weights)} (fixed for built-in categories; drives color mixing and primary-color stats)</p>
-			{:else}
-				<label>Primary-color mix
-					<select value={mixLabel(form.weights)} onchange={(e) => (form.weights = [...MIXES.find((m) => m.label === e.currentTarget.value)!.weights])}>
-						{#each MIXES as m}<option value={m.label}>{m.label}</option>{/each}
-					</select>
-				</label>
-			{/if}
 
 			<div class="group" role="group" aria-label="Common events">
 				<span>Common events<small>offered in quick capture, up to 20</small></span>
@@ -204,18 +189,14 @@
 	label, .group { display: grid; gap: 6px; font-size: 13px; color: var(--muted); min-width: 0; }
 	.group > span { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 	.group small { font-size: 12px; }
-	input:not([type=color]):not([type=checkbox]), select { width: 100%; min-width: 0; min-height: 44px; --px: 1px; --frame: var(--line); border: var(--px) solid transparent; --fill: var(--soft); background: var(--pxr); padding: 0 12px; font: inherit; font-size: 16px; color: var(--ink); outline: none; }
-	input:focus-visible, select:focus-visible { --frame: var(--ink); --fill: var(--card); }
+	input:not([type=color]):not([type=checkbox]) { width: 100%; min-width: 0; min-height: 44px; --px: 1px; --frame: var(--line); border: var(--px) solid transparent; --fill: var(--soft); background: var(--pxr); padding: 0 12px; font: inherit; font-size: 16px; color: var(--ink); outline: none; }
+	input:focus-visible { --frame: var(--ink); --fill: var(--card); }
 	.swatches { display: flex; flex-wrap: wrap; gap: 8px; }
 	.swatch { width: 34px; height: 34px; box-shadow: inset 0 0 0 1px #0000001f; position: relative; display: grid; place-items: center; cursor: pointer; }
 	.swatch[aria-pressed=true] { outline: 2px solid var(--ink); outline-offset: 2px; }
 	.custom { background: conic-gradient(#E86A58, #F5B74F, #82AC89, #4A90E2, #A38AC4, #E86A58); color: #fff; }
 	.custom input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 	.custom:has(input:focus-visible) { outline: 2px solid var(--ink); outline-offset: 2px; }
-	.grid4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); width: 100%; }
-	@media (max-width: 480px) { .grid4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-	.grid4 button { padding: 0 4px; color: var(--ink); }
-	.grid4 [aria-pressed=true] { color: var(--on-ink); }
 	.titles { display: flex; flex-wrap: wrap; gap: 6px; }
 	.title-chip { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; overflow-wrap: anywhere; padding-left: 12px; min-height: 36px; --fill: var(--soft); background: var(--pxr); --px: 1px; --frame: var(--line); border: var(--px) solid transparent; color: var(--ink); font-size: 14px; }
 	.title-chip button { flex: none; width: 32px; height: 34px; color: var(--muted); font-size: 16px; }

@@ -59,7 +59,7 @@ Copy [`.env.example`](.env.example) to `.env` to change the port or the timezone
 
 You need [Node.js 24 or newer](https://nodejs.org). pnpm is set up for you if it's missing. Get the code with `git clone https://github.com/Kerosenic/Sugar-Rush.git`, or download the ZIP from GitHub (**Code → Download ZIP**) and unzip it somewhere permanent, because the shortcut runs Sugar Rush from that folder.
 
-**Windows**: double-click **`Install-Windows.cmd`** in the Sugar Rush folder. It installs the dependencies, builds the app, starts Sugar Rush in the background on `http://localhost:3080` (local only), and sets it to start by itself when you sign in. The **Sugar Rush** shortcut on your desktop and in the Start menu opens that address directly. Set `PORT` before installing to use a different port.
+**Windows**: double-click **`Install-Windows.cmd`** in the Sugar Rush folder. It installs the dependencies, builds the app, starts Sugar Rush in the background on `http://localhost:3080` (local only), and sets it to start by itself when you sign in. The **Sugar Rush** shortcut on your desktop and in the Start menu starts the server if needed (restarting it when the code was updated since it started) and opens that address. Set `PORT` before installing to use a different port.
 
 **macOS / Linux**: in a terminal, from the Sugar Rush folder, run:
 

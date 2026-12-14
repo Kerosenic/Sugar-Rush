@@ -134,6 +134,8 @@ Returns `today` / `total` / `today_done` / `week_done` / `streak` / `by_tier` / 
 
 `candies` holds only today's completions (business timezone); older candies stay in the heatmap, timeline and totals. The web client computes the same numbers locally (`web/src/lib/stats.ts`).
 
+Completions on an offline day (§7b) are left out of every field. `streak` passes over offline days: they neither add to it nor break it.
+
 ### 7a. Rainbow jar (favorites)
 
 ```
@@ -148,10 +150,22 @@ DELETE /api/favorites/{task_id}     → same shape
 - Favorites never expire by date. The server drops one when its task is deleted, un-completed or moved under a parent.
 - Favorites never affect `/stats`. "Completed today only" is a UI rule, not enforced here.
 
+### 7b. Offline days
+
+```
+GET    /api/offline-days            → { days: ["YYYY-MM-DD", ...] } (sorted)
+PUT    /api/offline-days/{date}     → same shape; calls the day offline
+DELETE /api/offline-days/{date}     → same shape; brings it back online
+```
+
+- `date` is a `TZ_APP` calendar day; past, today and future days are all allowed. An invalid date returns `400`. Both writes are idempotent. At most 10000 days.
+- An offline day is left out of `/stats` (see §7), the time journal `/time/stats` summaries (entries stay readable and editable through `/time/entries`) and the focus `/focus/stats` totals.
+- Game points (§11): calling a day offline takes back every award of tasks and subtasks completed that day and the focus/work points of that day's sessions, each as an `offline` event, and holds them. Anything completed on an offline day earns nothing and is held too. Bringing the day back online pays every held amount back as an `online` event. This happens even while game mode is off, so a round trip always balances. A held task that is no longer done by then is dropped. A points reset forgets everything held.
+
 ### 8. Backup and restore
 
 ```
-GET  /api/export                    → { version: 3, exported_at, tasks, time: { entries, tags, settings, categories }, taxonomy: { tiers, flags }, focus, game, favorites }
+GET  /api/export                    → { version: 3, exported_at, tasks, time: { entries, tags, settings, categories }, taxonomy: { tiers, flags }, focus, game, favorites, offline_days }
 POST /api/import?dry_run=1          → { dry_run: true, incoming, current, time_entries, focus_sessions?, game_events? }
 POST /api/import                    → replaces the whole database, returns { dry_run:false, imported, rev, tasks }
 ```
@@ -162,14 +176,17 @@ The optional `game` block is `{ settings: { enabled, default_points, subtask_bon
 
 The optional `favorites` block is `[{ task_id, added_at }]` (at most 80), accepted by all three versions. A present block replaces the rainbow jar; without it the current jar is kept. Either way, entries whose task is not a completed main task after the restore are dropped.
 
+The optional `offline_days` block is `["YYYY-MM-DD", ...]`, accepted by all three versions. A present block replaces the offline days; without it the current ones are kept. The `game` block carries the points held for offline days as an optional `held: [{ ref, kind: 'task' | 'subtask' | 'work', points_milli, date }]`.
+
 ### 9. Time log and external schedules
 
 All endpoints below live under `/api/time` and need no auth. The time log uses business dates and integer minutes from midnight; `unit_min` only affects quick capture. Minute 1440 of a day is the closing boundary.
 
 | Method and path | Purpose |
 |---|---|
-| `GET /config` | Business date, category list, settings, `tags`, and `tag_usage` (`{ tag_id: entry count }`) |
+| `GET /config` | Business date, category list, `buckets` (`[{ id, name, color }]` in display order), settings, `tags`, and `tag_usage` (`{ tag_id: entry count }`) |
 | `POST /categories`, `PUT /categories/:id`, `DELETE /categories/:id` | Create and edit categories; delete a custom one or reset a built-in one to defaults |
+| `POST /buckets`, `PUT /buckets/:id`, `DELETE /buckets/:id` | Create (`{ name, color? }`; name 1–40 chars, at most 20; returns 201 with the bucket) or update (`{ name, color? }`) a time bucket. `color` is `#RRGGBB`; a new bucket without one gets the first unused palette color, and an update without one keeps the current color; a name already in use returns 409 `BUCKET_EXISTS`. Deleting returns 204 and sets `bucket: null` on every entry that used it |
 | `PUT /settings` | Save `unit_min` (5, 10, 15) and `sleep`: 7 entries, Monday first, each `{ start, end }` (minutes, not equal) or `null` for no sleep that weekday. Backups with the older `sleep_start`/`sleep_end` import with no sleep set |
 | `GET /entries?date=YYYY-MM-DD` | The day's entries in time order; `from` and `to` (inclusive) also work |
 | `GET /entries?tag=<id>&before=YYYY-MM-DD&limit=50` | Entries carrying the tag across all dates, newest first (date desc, start desc). Returns `{ entries, next_before }`; see below |
@@ -177,21 +194,36 @@ All endpoints below live under `/api/time` and need no auth. The time log uses b
 | `PATCH /entries/:id`, `DELETE /entries/:id` | Edit or delete |
 | `POST /entries/:id/split` | Atomically split at an absolute minute of the day (`split_at_min`), keeping the review data |
 | `POST /sleep/apply?date=YYYY-MM-DD` | Fills only the unlogged sleep stretches inside the given day, using that weekday's window: `00:00`–wake and bedtime–`24:00` when it crosses midnight. Returns 409 `NO_SLEEP_SET` if the weekday has no sleep set; safe to repeat |
-| `GET /suggestions?category_id=growth` | Up to ten common event titles for that category |
+| `GET /suggestions?category_id=maintenance` | Up to ten common event titles for that category |
 | `POST /tags`, `PATCH /tags/:id` | Create with `name`, `description`; a name that already exists (case-insensitive) reuses that tag, or returns 409 `TAG_EXISTS` with `create_only: true`. A legacy `kind` field is ignored. Renaming or editing keeps historical references valid; renaming onto another tag's name returns 409 |
-| `GET /stats?from=YYYY-MM-DD&to=YYYY-MM-DD` | Time buckets, primary-color minutes apportioned by weight, days on target, happiness and meaning distributions, and average happiness per tag |
+| `GET /stats?from=YYYY-MM-DD&to=YYYY-MM-DD` | Summary of the range (offline days and `skipped` time left out). See below |
 
-A category object is `{ id, name, color, weights, bucket, titles, builtin, system, archived, tier? }`. `weights` are the Growth / Connection / Body proportions, summing to 1 or all 0; `bucket` is the default time bucket (`necessary`, `discretionary`, `sleep`, `stolen`); `titles` are up to 20 common events.
+`/time/stats` fields. Score averages (`happiness`, `meaning`) are weighted by entry minutes, rounded to 2 decimals, and `null` when nothing is rated; `rated` counts the entries with a happiness score.
 
-- Built-in categories accept changes to `name`, `color`, `bucket`, `titles` and `archived`; changing `weights` returns 400. Deleting a built-in from the UI sets `archived: true` (hidden from quick capture, entries still show and count). `DELETE` resets to defaults, which also un-archives, and returns `{ category }`.
-- Task tiers are categories (time schema v6). Each tier `n` appears first in the list as `tier-n` with `tier: n`, `builtin: false`, and the tier's own `name` and `color`. `PUT` updates the task tier's name (1–24 chars) and color, and also stores `weights`, `bucket`, `titles` and `archived` (defaults: neutral `[0,0,0]`, `discretionary`). `DELETE` resets those stored fields and returns `{ category }`; the category itself only goes away with the tier. Deleting a task tier (`DELETE /api/taxonomy/tiers/:id`) moves its entries to a new archived custom category with the same name and color, so reused tier ids start empty.
-- `untiered` (Untiered) is a built-in for timer runs with no tier. The six original built-ins (`growth`, `connection`, `body`, `together`, `social`, `creative`) are archived by the v6 migration and can be restored from Settings.
+- `total_min`, `skipped_min`, `entries`, `reviewed` (entries with `reviewed_at`), `rated_min` (minutes with a happiness score), `happiness`, `meaning`.
+- `buckets`: `[{ id, name, color, minutes }]` in bucket order, plus `unbucketed_min` for entries with no bucket.
+- `categories`: `[{ id, minutes, count, rated, happiness, meaning }]`, most time first.
+- `daily`: one row per date from `from` to `to`: `{ date, off, blocks: [{ id, start_min, duration_min, title, category_id, bucket }] }`; `bucket` is `''` for none. Skipped blocks are included so the day can be drawn; offline days have `off: true` and no blocks.
+- `hours`: 24 rows (00–23) of `{ minutes, happiness, buckets: { id: minutes }, categories: { id: minutes } }`; entries are split at hour boundaries.
+- `grid`: non-empty happiness × meaning cells `{ happiness, meaning, minutes, count, entries }`; `entries` holds up to 50 of the newest `{ id, date, start_min, duration_min, title }`.
+- `activities`: entries grouped by title (case-insensitive), `{ title, category_id, minutes, count, rated, happiness, meaning }`, top 50 by time; `activity_count` is the number of distinct titles.
+- `tags`: every tag used in the range, most time first, as the tag object plus `{ minutes, count, rated, happiness, meaning, average }` (`average` equals `happiness`; kept for older clients).
+- Kept for older clients: `days`, `highest`, `lowest`, `high`, `low`, `points`.
+
+A category object is `{ id, name, color, titles, builtin, system, archived, tier? }`. `titles` are up to 20 common events. Legacy `weights` and `bucket` fields on writes are ignored: time buckets belong to entries.
+
+Time buckets (time schema v7) are user-editable. Each has a `color` (time schema v9; existing buckets were colored from the palette by position). The defaults are `stolen` (Stolen / Distracted time), `necessary` (Sleep / Necessary), `break` (Break), `productivity` (Productivity) and `craft` (Craft / Development); custom ones get `b-xxxxxxxx` IDs. Each entry picks at most one: its `bucket` is a bucket ID or `null` (the default); an unknown ID returns 400. Legacy bucket IDs map on write (`sleep` → `necessary`, `discretionary` → `break`), and a legacy `custom_weights` field is ignored. "Fill in sleep" entries get `necessary`. An entry's `meaning` is an integer 1–10 or `null`; legacy text values become `null`, and a legacy `elements` field is ignored. The v7 migration cleared the old text meanings and gave every entry a bucket from its old category default (Sleep / Maintenance → `necessary`, Stolen Time → `stolen`, others → `break`, or the category's stored bucket); v8 dropped primary-color overrides and category buckets, keeping entry buckets.
+
+- Built-in categories accept changes to `name`, `color`, `titles` and `archived`. Deleting a built-in from the UI sets `archived: true` (hidden from quick capture, entries still show and count). `DELETE` resets to defaults, which also un-archives, and returns `{ category }`.
+- Task tiers are categories (time schema v6). Each tier `n` appears first in the list as `tier-n` with `tier: n`, `builtin: false`, and the tier's own `name` and `color`. `PUT` updates the task tier's name (1–24 chars) and color, and also stores `titles` and `archived`. `DELETE` resets those stored fields and returns `{ category }`; the category itself only goes away with the tier. Deleting a task tier (`DELETE /api/taxonomy/tiers/:id`) moves its entries to a new archived custom category with the same name and color, so reused tier ids start empty.
+- The built-ins are `maintenance` (Sleep / Maintenance), `untiered` (Untiered, for timer runs with no tier) and `skipped`. The v8 migration removed `stolen` and the six original built-ins (`growth`, `connection`, `body`, `together`, `social`, `creative`): their entries moved to `untiered`, and writes or backups that still use those IDs are mapped to `untiered`.
 - Archiving or deleting the last usable (non-system, non-archived) category returns 400.
-- Custom category IDs look like `c-xxxxxxxx`, there are at most 24 of them, and they accept `weights` and `archived`. `DELETE` returns 409 (`CATEGORY_IN_USE`) while entries reference them; archive them instead. If existing entries override the primary colors, switching to a neutral category also returns 409; restore the preset in those entries' reviews first.
+- Custom category IDs look like `c-xxxxxxxx`, there are at most 24 of them, and they accept `archived`. `DELETE` returns 409 (`CATEGORY_IN_USE`) while entries reference them; archive them instead.
 - `skipped` is the system category (`system: true`) for stretches you forgot or do not want to log: it holds its place on the timeline but is excluded from `/stats`. It cannot be edited or deleted.
 - When writing an entry, `category_id` must be an existing category (archived ones included), otherwise 400.
 - An entry's `tags` is a list of up to 50 unique tag IDs (default `[]`); every ID must exist (archived tags included), otherwise 400 `Tag does not exist`.
 - Tag filter: `limit` is 1–100 (default 50); `before` returns only entries strictly before that date. Pages always hold whole days, so a page can exceed `limit` when its last day has more entries. `next_before` is the date to pass as `before` for the next page, or `null` when nothing older remains. An unknown tag returns `{ entries: [], next_before: null }`.
+- JSON backups contain `time.buckets`; on restore they replace the current buckets before the time log is written. Buckets without a `color` get palette colors by position. Older backups without the field get the default buckets. Entries in those older backups get a bucket from their category, as in the v7 migration. An entry bucket that names no restored bucket becomes `null`.
 - A v2 JSON backup contains `time.categories` (edits to built-ins plus custom categories). When present on restore, categories are replaced before the time log is written; older backups without the field keep the current categories.
 
 The schedule adapter expands a school's rotation rules, periods or date exceptions into concrete dates, then calls `POST /api/time/entries`. The batch below holds a single lesson.
@@ -202,9 +234,9 @@ The schedule adapter expands a school's rotation rules, periods or date exceptio
     "date": "2026-12-07",
     "start_min": 480,
     "duration_min": 40,
-    "category_id": "growth",
-    "bucket": "necessary",
+    "category_id": "tier-1",
     "title": "Math class",
+    "bucket": "productivity",
     "source_ref": "timetable:term-1:lesson-1"
   }
 ]
@@ -239,15 +271,16 @@ All endpoints below live under `/api/game` and need no auth. Game mode is off by
 | `PUT /settings` | Strict body `{ enabled, default_points, subtask_bonus, work_rate, price_per_min, carry_cap?, tier_points: { tierId: points }, updated_at }` (an omitted `carry_cap` keeps the current one). Last writer wins on `updated_at`: an older body is ignored and the current settings are returned. Replaces every tier value; unknown tier ids are dropped |
 | `POST /events` | Buy: `{ id, kind: "buy", minutes, cost_milli, date, minute }` with `minutes` 5–600 in steps of 5. Spend: `{ id, kind: "spend", seconds, ref, date, minute }` with `seconds` 1–86400. Idempotent on `id`: 201 with the stored event first, 200 on repeat. Never rejected for a low balance |
 | `GET /events?limit=20` | `{ events: [{ seq, id, kind, points_milli, bank_sec, ref, date, minute, created_at, title }] }`, newest first; `limit` 1–100 (default 20). `title` is the task title for task events, else `null` |
+| `POST /reset` | Strict body `{ target: 'points' \| 'time' }`. `points`: one `reset` event of `-balance` and every task award is dropped (tasks finished before it never give points back). `time`: one `reset` event bringing bought free time (including any overspend below 0) to 0. Returns `{ event }`, or `{ event: null }` when there was nothing to reset |
 
 `settings` is `{ enabled, default_points (10), subtask_bonus (5), work_rate (0.2 pt per minute), price_per_min (1 pt), carry_cap (100), tier_points, updated_at }`. Point values are integers `0..100000`; `work_rate` (≤1000) and `price_per_min` (≤100000) allow up to three decimals.
 
-Event kinds: `task` / `subtask` (a completion award), `task_reverse` (an award taken back), `task_adjust` (a done task's override changed), `work` (focus time), `buy` (points → free time: `-cost_milli` points, `+minutes×60` s), `spend` (free time used by a break: `-seconds`), `expire` (daily rollover: the balance above `carry_cap` at the start of a new `TZ_APP` day, dated that day at minute 0). Ids follow the usual rule (`[A-Za-z0-9_-]`, no `:`), e.g. `use_<runId>_<seq>` for spends.
+Event kinds: `task` / `subtask` (a completion award), `task_reverse` (an award taken back), `task_adjust` (a done task's override changed), `work` (focus time), `buy` (points → free time: `-cost_milli` points, `+minutes×60` s), `spend` (free time used by a break: `-seconds`), `expire` (daily rollover: the balance above `carry_cap` at the start of a new `TZ_APP` day, dated that day at minute 0), `reset` (manual reset, `ref` is `points` or `time`), `offline` / `online` (points held when a day is called offline and paid back when it returns, see §7b; `ref` is the task id or focus session id). Ids follow the usual rule (`[A-Za-z0-9_-]`, no `:`), e.g. `use_<runId>_<seq>` for spends.
 
 Task awards are computed on the server inside every task write (`POST`/`PATCH /tasks`, `/sync`):
 
 - A task that **becomes** `done` while game mode is on earns its value once: a subtask earns `subtask_bonus`; a top-level task earns its `points` override, else its tier's value from `tier_points`, else `default_points`. Completions synced while game mode is off earn nothing, even if they happened offline earlier.
-- A task with an award that leaves `done` (`todo`, `doing`, `cancelled`, `delayed`) gets a `task_reverse` for exactly what it earned, **even while game mode is off**.
+- A task with an award that leaves `done` (`todo`, `doing`, `cancelled`, `delayed`) or is soft-deleted gets a `task_reverse` for exactly what it earned, **even while game mode is off**. A done task restored from delete (`deleted_at` back to `null`) earns again while game mode is on.
 - Changing a done top-level task's `points` to a different value adjusts its award by the difference (`task_adjust`); clearing it (`null`) goes back to what the task earned at completion. A write that leaves `points` unchanged never re-values the task, and changing a tier's value never affects tasks already done.
 - Soft deletes and moves keep the award. Because there is at most one award per task and fields merge last-writer-wins, replays and out-of-order changes are harmless.
 

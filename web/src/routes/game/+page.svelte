@@ -3,10 +3,11 @@
 	import { taxonomy } from '#lib/taxonomy.svelte.ts';
 	import { gameStore } from '#lib/game/game.svelte.ts';
 	import { wallet } from '#lib/game/wallet.svelte.ts';
-	import { fmtOne, type GameSettings, type LedgerEvent } from '#lib/game/client.ts';
+	import { fmtOne, type GameSettings, type LedgerEvent, type ResetTarget } from '#lib/game/client.ts';
 	import BuyFreeTime from '#lib/game/BuyFreeTime.svelte';
 	import HowItWorks from '#lib/game/HowItWorks.svelte';
 	import Section from '#lib/Section.svelte';
+	import { showPrefs } from '#lib/ui.svelte.ts';
 
 	const s = $derived(gameStore.settings);
 	const balance = $derived(wallet.shownBalance());
@@ -17,13 +18,25 @@
 		return h ? `${h}h ${String(m).padStart(2, '0')}m` : `${m}:${String(sec % 60).padStart(2, '0')}`;
 	});
 
-	// Reload the history whenever the server ledger moves on
+	// Reload the history whenever the server ledger moves on (skipped while history is hidden in Settings)
 	$effect(() => {
 		void gameStore.snap?.seq;
+		if (!showPrefs.history) return;
 		void gameStore.loadEvents(20);
 	});
 
 	let err = $state('');
+
+	/** Reset waiting for confirmation, and one in flight */
+	let confirming = $state<ResetTarget | null>(null);
+	let resetting = $state(false);
+	let resetErr = $state('');
+	async function reset(target: ResetTarget) {
+		resetting = true;
+		resetErr = await gameStore.resetBalance(target);
+		resetting = false;
+		confirming = null;
+	}
 
 	/** Parse a settings input: whole points 0..100000, or rates with up to three decimals; null if invalid */
 	function parse(raw: string, max: number, decimals: boolean): number | null {
@@ -73,6 +86,9 @@
 			case 'work': return 'Focus / work time';
 			case 'buy': return `Bought ${Math.round(e.bank_sec / 60)} min of free time`;
 			case 'expire': return 'New day: points above the carry-over cap expired';
+			case 'reset': return e.ref === 'time' ? 'Free time reset' : 'Points reset';
+			case 'offline': return 'Day called offline, points held' + (named(e) || ': focus / work time');
+			case 'online': return 'Day back online, points returned' + (named(e) || ': focus / work time');
 			case 'spend': {
 				const sec = -e.bank_sec;
 				return `Used ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')} of free time`;
@@ -105,6 +121,19 @@
 			<div class="cell"><b data-testid="game-bank">{bank}</b><span>Free time</span></div>
 		</div>
 		{#if gameStore.enabled}<BuyFreeTime/>{/if}
+		{#if confirming}
+			<div class="notice warn row" data-testid="game-reset-confirm">
+				<span class="spacer">{confirming === 'points' ? 'Reset points to 0? Unchecking or deleting tasks finished before now will no longer take points away.' : 'Reset free time to 0?'}</span>
+				<button class="btn pink sm" disabled={resetting} onclick={() => reset(confirming!)}>Reset</button>
+				<button class="btn ghost sm" disabled={resetting} onclick={() => (confirming = null)}>Cancel</button>
+			</div>
+		{:else}
+			<div class="resets">
+				<button class="btn ghost sm" data-testid="game-reset-points" onclick={() => { resetErr = ''; confirming = 'points'; }}>Reset points</button>
+				<button class="btn ghost sm" data-testid="game-reset-time" onclick={() => { resetErr = ''; confirming = 'time'; }}>Reset time</button>
+			</div>
+		{/if}
+		{#if resetErr}<div class="notice warn">{resetErr}</div>{/if}
 	</div>
 
 	<HowItWorks/>
@@ -139,6 +168,7 @@
 		{#if gameStore.error}<div class="notice warn">{gameStore.error}</div>{/if}
 	</div>
 
+	{#if showPrefs.history}
 	<Section id="game-history" title="History" hint={gameStore.events?.length ? `${gameStore.events.length} latest` : ''}>
 		{#if gameStore.events?.length}
 			<ul class="events" data-testid="game-events">
@@ -154,6 +184,7 @@
 			<div class="label">{gameStore.events ? 'Nothing yet. Finish a task to earn your first points.' : 'History loads when online.'}</div>
 		{/if}
 	</Section>
+	{/if}
 </div>
 
 <style>
@@ -164,6 +195,7 @@
 	.cell b { font-size: 32px; font-weight: 400; font-variant-numeric: tabular-nums; line-height: 1.2; }
 	.cell span { font-size: 12px; color: var(--muted); }
 	.neg { color: var(--pink-ink); }
+	.resets { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
 	.hint { margin: -4px 0 12px; }
 	.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px 16px; }
 	.pt { display: flex; align-items: center; gap: 10px; font-size: 14px; }

@@ -1,17 +1,16 @@
 import { req } from '#lib/api.ts';
 import { invalidateJournal } from './storage.ts';
 
-export type Bucket = 'necessary' | 'discretionary' | 'sleep' | 'stolen';
-export type Meaning = 'high' | 'neutral' | 'negative';
+/** A time bucket an entry may pick (at most one, in Review); user-editable in Settings */
+export interface Bucket { id: string; name: string; color: string }
 export interface Category {
-	id: string; name: string; color: string; weights: number[]; bucket: Bucket; titles: string[];
-	/** Built-in categories: cannot be deleted or have primary colors changed; system = 'Skipped', hidden from the editor and quick capture */
+	id: string; name: string; color: string; titles: string[];
+	/** Built-in categories: cannot be deleted (only reset); system = 'Skipped', hidden from the editor and quick capture */
 	builtin: boolean; system: boolean; archived: boolean;
-	/** Task tier this category follows: name and color are the tier's, the primary-color mix is editable */
+	/** Task tier this category follows: name and color are the tier's */
 	tier?: number;
 }
-export type CategoryInput = Pick<Category, 'name' | 'color' | 'bucket' | 'titles'> & { weights?: number[]; archived?: boolean };
-export const BUCKETS: Record<Bucket, string> = { discretionary: 'Discretionary', necessary: 'Necessary', sleep: 'Sleep', stolen: 'Stolen' };
+export type CategoryInput = Pick<Category, 'name' | 'color' | 'titles'> & { archived?: boolean };
 export interface SleepWindow { start: number; end: number }
 /** `sleep` holds one entry per weekday, Monday first; null = no sleep set for that day */
 export interface Prefs { unit_min: number; sleep: (SleepWindow | null)[] }
@@ -21,23 +20,39 @@ export const WEEKDAY_NAMES = ['Monday','Tuesday','Wednesday','Thursday','Friday'
 export const weekday = (date: string) => (new Date(date + 'T00:00:00Z').getUTCDay() + 6) % 7;
 export interface Tag { id: string; name: string; description: string; archived?: boolean }
 export type TagUsage = Record<string, number>;
-export interface Config { today: string; time_zone?: string; settings: Prefs; categories: Category[]; tags: Tag[]; tag_usage?: TagUsage }
+export interface Config { today: string; time_zone?: string; settings: Prefs; categories: Category[]; buckets: Bucket[]; tags: Tag[]; tag_usage?: TagUsage }
 const byName = new Intl.Collator('zh-CN', { numeric: true });
 export const compareTagNames = (a: Tag, b: Tag) => byName.compare(a.name, b.name);
 export const matchesTag = (tag: Tag, query: string) => [tag.name, tag.description].some(text => text.toLowerCase().includes(query));
 export interface Entry {
 	id: string; date: string; start_min: number; duration_min: number; category_id: string; title: string;
-	bucket: Bucket | null; task_id: string | null; happiness: number | null; custom_weights: number[] | null;
-	meaning: Meaning | null; elements: string[]; tags: string[]; note: string; reviewed_at: string | null;
+	task_id: string | null; happiness: number | null;
+	/** Time bucket this entry counts toward; null = none */
+	bucket: string | null;
+	meaning: number | null; tags: string[]; note: string; reviewed_at: string | null;
 	created_at: string; updated_at: string;
 	source_ref?: string | null;
 }
-export type NewEntry = Pick<Entry, 'date' | 'start_min' | 'duration_min' | 'title' | 'category_id'> & Partial<Pick<Entry, 'bucket' | 'task_id' | 'happiness'>>;
+export type NewEntry = Pick<Entry, 'date' | 'start_min' | 'duration_min' | 'title' | 'category_id'> & Partial<Pick<Entry, 'task_id' | 'bucket' | 'happiness' | 'meaning' | 'tags' | 'note'>>;
 export interface TagPage { entries: Entry[]; next_before: string | null }
 type Point = Pick<Entry,'id'|'title'|'date'|'meaning'> & { happiness:number };
+/** Time and time-weighted average scores (null when nothing is rated); `rated` = entries with a happiness score */
+export interface Scores { minutes: number; count: number; rated: number; happiness: number | null; meaning: number | null }
+export type Block = Pick<Entry,'id'|'start_min'|'duration_min'|'title'|'category_id'> & { bucket: string };
 export interface Summary {
-	buckets: Record<Bucket,number>; spectrum: number[]; total_min: number; days:number; target_days:number;
-	highest:Point|null; lowest:Point|null; high:Point[]; low:Point[]; points:Point[]; tags:(Tag & { count:number; average:number })[];
+	/** Per-bucket minutes; `bucket` keys elsewhere use '' for time with no bucket */
+	buckets: (Bucket & { minutes: number })[]; unbucketed_min: number; total_min: number; days: number;
+	skipped_min: number; entries: number; reviewed: number;
+	rated_min: number; happiness: number | null; meaning: number | null;
+	highest:Point|null; lowest:Point|null; high:Point[]; low:Point[]; points:Point[];
+	/** Every tag used in the range, most time first; `average` = time-weighted happiness */
+	tags:(Tag & Scores & { average:number|null })[];
+	daily: { date: string; off: boolean; blocks: Block[] }[];
+	hours: { minutes: number; happiness: number | null; buckets: Record<string, number>; categories: Record<string, number> }[];
+	grid: { happiness: number; meaning: number; minutes: number; count: number; entries: Pick<Entry,'id'|'date'|'start_min'|'duration_min'|'title'>[] }[];
+	activities: (Scores & { title: string; category_id: string })[];
+	activity_count: number;
+	categories: (Scores & { id: string })[];
 }
 function changedDates<T>(value: T, dates: string[], tagUsage = false): T {
 	if (dates.length) invalidateJournal({type:'dates',dates:[...new Set(dates)],tagUsage});
@@ -53,7 +68,7 @@ function changedConfig<T>(value: T): T {
 	return value;
 }
 
-// A category's default bucket and primary colors change what the stats mean: invalidate cached summaries too
+// Primary colors and buckets change what the stats mean (deleting a bucket clears it from entries): invalidate cached days and summaries too
 function changedStats<T>(value: T): T {
 	invalidateJournal({ type: 'config', summaries: true });
 	return value;
@@ -78,6 +93,9 @@ export const time = {
 	addCategory: (c:CategoryInput) => req<Category>('POST','/time/categories',c).then(changedStats),
 	saveCategory: (id:string,c:CategoryInput) => req<Category>('PUT','/time/categories/'+id,c).then(changedStats),
 	removeCategory: (id:string) => req<{category:Category|null}>('DELETE','/time/categories/'+id).then(changedStats),
+	addBucket: (name:string,color?:string) => req<Bucket>('POST','/time/buckets',{name,color}).then(changedStats),
+	saveBucket: (id:string,name:string,color:string) => req<Bucket>('PUT','/time/buckets/'+encodeURIComponent(id),{name,color}).then(changedStats),
+	removeBucket: (id:string) => req<void>('DELETE','/time/buckets/'+encodeURIComponent(id)).then(changedStats),
 	editTag: (tag:Tag,name:string,description:string,archived:boolean) => req<void>('PATCH','/time/tags/'+tag.id,{name,description,archived})
 		.then(() => invalidateJournal({type:'config',summaries:true}))
 };
@@ -107,22 +125,23 @@ export function timeline(entries:Entry[]): Slot[] {
 	if (cursor < 1440) slots.push({start:cursor,end:1440});
 	return slots;
 }
+/** Sleep blocks from the sleep schedule (or quick capture) */
+export const isSleep = (e: Entry) => e.category_id === 'maintenance' && e.title === 'Sleep';
 export function nextGap(slots:Slot[]) {
 	const gaps = slots.filter((s) => !s.entry);
-	const latest = slots.filter((s) => s.entry && s.entry.bucket !== 'sleep')
+	const latest = slots.filter((s) => s.entry && !isSleep(s.entry))
 		.sort((a,b) => b.entry!.created_at.localeCompare(a.entry!.created_at))[0];
 	return (latest && gaps.find((s) => s.start >= latest.end)) ?? gaps[0];
 }
-// Interpolate through the six pigment presets so blue + yellow lands on sage.
+/** An entry is drawn in its category's color */
 export function entryColor(entry:Entry,categories:Category[]) {
-	const base = categories.find((c) => c.id === entry.category_id);
-	if (!base) return '#9CA3AF';
-	if (!entry.custom_weights) return base.color;
-	const sorted = entry.custom_weights.map((value,index) => ({value,index})).sort((a,b) => b.value-a.value);
-	const [a,b,c] = sorted;
-	const mixed = categories.find((cat) => cat.weights[a.index] === .5 && cat.weights[b.index] === .5)!;
-	const colors = [categories[a.index].color, mixed.color, '#AAA29B'];
-	const factors = [a.value-b.value, 2*(b.value-c.value), 3*c.value];
-	const channels = [1,3,5].map((offset) => Math.round(colors.reduce((sum,color,i) => sum+parseInt(color.slice(offset,offset+2),16)*factors[i],0)));
-	return 'rgb('+channels.join(',')+')';
+	return categories.find((c) => c.id === entry.category_id)?.color ?? '#9CA3AF';
 }
+/** Palette offered for time bucket colors (same order the server seeds them in) */
+export const BUCKET_COLORS = ['#E86A58','#8D99AE','#82AC89','#4A90E2','#F5B74F','#A38AC4','#5BB5B0','#E57FA8','#C9A27E','#EB9654'];
+/** Chart color for time with no bucket */
+export const NO_BUCKET_COLOR = 'var(--faint)';
+/** Bucket id that marks time as lost (stolen / distracted); its blocks get a warning edge */
+export const STOLEN_BUCKET = 'stolen';
+/** Whether an entry's time counts as lost (stolen / distracted) */
+export const isStolen = (entry:Entry) => entry.bucket === STOLEN_BUCKET;

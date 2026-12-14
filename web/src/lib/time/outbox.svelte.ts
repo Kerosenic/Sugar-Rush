@@ -24,8 +24,8 @@ function parts({ key, input: raw }: Capture) {
 }
 
 function preview(item: Capture): Entry[] {
-	return parts(item).map(part => ({ bucket: null, happiness: null, task_id: null, custom_weights: null, meaning: null,
-		elements: [], tags: [], note: '', reviewed_at: null, ...part,
+	return parts(item).map(part => ({ happiness: null, task_id: null, bucket: null, meaning: null,
+		tags: [], note: '', reviewed_at: null, ...part,
 		id: part.source_ref, created_at: item.at, updated_at: item.at }));
 }
 

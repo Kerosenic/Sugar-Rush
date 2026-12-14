@@ -111,19 +111,22 @@ $shortcut.WindowStyle = 7  # minimized, so no console flashes up
 $shortcut.Save()
 Write-Host "    $startupLink"
 
-# 6. Desktop and Start Menu links that open the app directly
+# 6. Desktop and Start Menu shortcuts that run the launcher with -Open: it starts the server if
+#    needed (restarting one that runs outdated code) and then opens the app
 Step 'Creating shortcuts'
 $appUrl = "http://localhost:$port/"
 foreach ($folder in @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs'))) {
-	# Older installs used a .lnk that ran the launcher; the .url link replaces it
-	Remove-Item -LiteralPath (Join-Path $folder 'Sugar Rush.lnk') -ErrorAction SilentlyContinue
-	$target = Join-Path $folder 'Sugar Rush.url'
-	Set-Content -LiteralPath $target -Encoding Default -Value @(
-		'[InternetShortcut]',
-		"URL=$appUrl",
-		"IconFile=$iconPath",
-		'IconIndex=0'
-	)
+	# Older installs used a plain .url link, which opened the page without checking the server
+	Remove-Item -LiteralPath (Join-Path $folder 'Sugar Rush.url') -ErrorAction SilentlyContinue
+	$target = Join-Path $folder 'Sugar Rush.lnk'
+	$shortcut = $shell.CreateShortcut($target)
+	$shortcut.TargetPath = $powershellExe
+	$shortcut.Arguments = "$launcherArgs -Open"
+	$shortcut.WorkingDirectory = $projectRoot
+	$shortcut.IconLocation = "$iconPath,0"
+	$shortcut.Description = 'Sugar Rush: to-do list, time log and candy jar'
+	$shortcut.WindowStyle = 7  # minimized, so no console flashes up
+	$shortcut.Save()
 	Write-Host "    $target"
 }
 

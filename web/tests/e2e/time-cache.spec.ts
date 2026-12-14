@@ -6,12 +6,12 @@ async function signIn(page: Page) {
 }
 async function seed(page: Page, date: string, title: string) {
 	const result = await page.request.post('/api/time/entries', {
-		data: { date, title, start_min:480, duration_min:20, category_id:'growth' }
+		data: { date, title, start_min:480, duration_min:20, category_id:'untiered' }
 	});
 	expect(result.ok()).toBe(true);
 }
 function cacheKeys(page: Page) {
-	return page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('candy-time-v2:')));
+	return page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('candy-time-v6:')));
 }
 function dayNumber(project: string, offset: number) {
 	return '2025-10-' + String((project === 'mobile' ? 1 : 16) + offset).padStart(2,'0');
@@ -43,7 +43,7 @@ test('an open review draft survives going offline and saves once reconnected', a
 	await page.goto('/logs?date='+day+'&view=review');
 	await page.getByRole('button',{name:/Review after the walk/}).click();
 	const sheet = page.getByRole('dialog',{name:'Review time block'});
-	const note = sheet.getByLabel('One-line detail');
+	const note = sheet.getByLabel('Note');
 	const save = sheet.getByRole('button',{name:'Save review'});
 	await note.fill('Walked by the river');
 	await context.setOffline(true);
@@ -115,7 +115,7 @@ test('restoring a backup updates other windows immediately', async ({ page,conte
 
 test('browsing day by day evicts the oldest snapshot and keeps the most recent days', async ({ page }) => {
 	const iso = (day: number) => '2024-03-'+String(day).padStart(2,'0');
-	const key = (day: number) => 'candy-time-v2:'+iso(day)+'/'+iso(day);
+	const key = (day: number) => 'candy-time-v6:'+iso(day)+'/'+iso(day);
 	await page.goto('/logs?date='+iso(1));
 	for (let day=1; day<=26; day++) {
 		if (day > 1) await page.getByLabel('Log date').fill(iso(day));

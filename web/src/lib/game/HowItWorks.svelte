@@ -38,7 +38,7 @@
 			<dt>New day</dt>
 			<dd>Points refresh every day: at most {pts(s.carry_cap)} carry over from yesterday, the rest expire.</dd>
 			<dt>Fair play</dt>
-			<dd>Unchecking a task takes its points back.</dd>
+			<dd>Unchecking or deleting a task takes its points back.</dd>
 		</dl>
 	{/if}
 </section>

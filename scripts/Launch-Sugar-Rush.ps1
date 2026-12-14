@@ -1,5 +1,6 @@
 # Starts the Sugar Rush server in the background if it is not already running.
-# Runs at Windows login (Startup folder entry created by scripts/Install-Sugar-Rush.ps1).
+# Runs at Windows login (Startup folder entry) and from the desktop and Start Menu shortcuts
+# (with -Open); both are created by scripts/Install-Sugar-Rush.ps1.
 # Pass -Open to also open the app in the default browser.
 param([switch]$Open)
 $ErrorActionPreference = 'Stop'
@@ -40,6 +41,24 @@ function Test-PortInUse([int]$port) {
 		$client.Close()
 	}
 }
+
+# A server started before the code or build last changed still runs the old code against the new
+# web build (e.g. after a git pull and rebuild), so the API rejects what the page sends. Stop it so
+# it restarts below with the current code.
+function Stop-StaleServer([int]$port) {
+	$conn = Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
+	if (-not $conn) { return }
+	$proc = Get-Process -Id $conn.OwningProcess -ErrorAction SilentlyContinue
+	if (-not $proc -or $proc.ProcessName -ne 'node') { return }
+	$files = @(Get-ChildItem -Path (Join-Path $serverDir 'src') -Recurse -File) + @(Get-Item (Join-Path $publicDir 'index.html') -ErrorAction SilentlyContinue)
+	$newest = ($files | Measure-Object -Property LastWriteTime -Maximum).Maximum
+	if ($newest -and $proc.StartTime -lt $newest) {
+		Stop-Process -Id $proc.Id -Force
+		for ($attempt = 0; $attempt -lt 20 -and (Test-PortInUse $port); $attempt++) { Start-Sleep -Milliseconds 250 }
+	}
+}
+
+if (Test-SugarRush $port) { Stop-StaleServer $port }
 
 if (-not (Test-SugarRush $port)) {
 	if (Test-PortInUse $port) {

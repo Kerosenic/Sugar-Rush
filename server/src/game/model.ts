@@ -6,6 +6,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
 import { journalNow, nowISO, today } from '../lib/time.ts';
 import { day } from '../focus/model.ts';
+import { dayOf } from '../stats.ts';
 import type { TaskRow } from '../tasks.ts';
 
 const id = z.string().min(1).max(64).regex(/^[\w-]+$/);
@@ -15,7 +16,7 @@ const points = z.number().int().min(0).max(100000);
 const milliAmount = (max: number) => z.number().min(0).max(max).refine((n) => Math.abs(n * 1000 - Math.round(n * 1000)) < 1e-6, 'At most three decimals');
 const iso = z.string().max(40).refine((s) => !Number.isNaN(Date.parse(s)), 'Invalid time format');
 
-export const EVENT_KINDS = ['task', 'subtask', 'task_reverse', 'task_adjust', 'work', 'buy', 'spend', 'expire'] as const;
+export const EVENT_KINDS = ['task', 'subtask', 'task_reverse', 'task_adjust', 'work', 'buy', 'spend', 'expire', 'reset', 'offline', 'online'] as const;
 export const DEFAULT_CARRY_CAP = 100;
 
 const settingsCore = {
@@ -41,6 +42,7 @@ export const eventInput = z.discriminatedUnion('kind', [
 	}),
 	z.strictObject({ id, kind: z.literal('spend'), seconds: z.number().int().min(1).max(86400), ref: z.string().min(1).max(100), date: day, minute })
 ]);
+export const resetInput = z.strictObject({ target: z.enum(['points', 'time']) });
 const eventStored = z.strictObject({
 	id: z.string().min(1).max(80).regex(/^[\w-]+$/), kind: z.enum(EVENT_KINDS),
 	points_milli: z.number().int(), bank_sec: z.number().int(), ref: z.string().max(100).nullable(),
@@ -50,7 +52,9 @@ export const gameBackup = z.strictObject({
 	settings: z.strictObject({ ...settingsCore, carry_cap: carryCap }),
 	tier_points: z.array(z.strictObject({ tier_id: z.number().int().min(1), points })).max(1000),
 	events: z.array(eventStored).max(500000),
-	awards: z.array(z.strictObject({ task_id: id, event_id: eventStored.shape.id, points_milli: z.number().int() })).max(200000)
+	awards: z.array(z.strictObject({ task_id: id, event_id: eventStored.shape.id, points_milli: z.number().int() })).max(200000),
+	/** Points held back by offline days; optional so older backups keep working */
+	held: z.array(z.strictObject({ ref: z.string().min(1).max(100), kind: z.enum(['task', 'subtask', 'work']), points_milli: z.number().int(), date: day })).max(200000).optional()
 });
 
 export type GameSettings = {
@@ -110,7 +114,49 @@ export function migrateGame(db: DatabaseSync) {
 		db.prepare('UPDATE game_settings SET settled_date=? WHERE id=1').run(today());
 		version = 2;
 	}
-	if (version !== 2) throw new Error('Cannot open a game database from a newer version');
+	if (version === 2) {
+		// v3: 'reset' event kind (manual reset of points or bought free time); the ledger table is rebuilt to widen the CHECK
+		db.exec(`
+			CREATE TABLE game_event_v3 (
+				seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE,
+				kind TEXT NOT NULL CHECK(kind IN ('task','subtask','task_reverse','task_adjust','work','buy','spend','expire','reset')),
+				points_milli INTEGER NOT NULL, bank_sec INTEGER NOT NULL DEFAULT 0, ref TEXT NULL,
+				date TEXT NOT NULL, minute INTEGER NOT NULL CHECK(minute BETWEEN 0 AND 1439), created_at TEXT NOT NULL
+			);
+			INSERT INTO game_event_v3(seq,id,kind,points_milli,bank_sec,ref,date,minute,created_at)
+				SELECT seq,id,kind,points_milli,bank_sec,ref,date,minute,created_at FROM game_event ORDER BY seq;
+			DROP TABLE game_event;
+			ALTER TABLE game_event_v3 RENAME TO game_event;
+			CREATE INDEX idx_game_event_ref ON game_event(ref);
+			UPDATE meta SET value=3 WHERE key='game_schema';
+		`);
+		version = 3;
+	}
+	if (version === 3) {
+		// v4: offline days. 'offline' / 'online' event kinds (points taken back / given back when a day is switched off / on),
+		// and game_held: what each task or focus session of an offline day would earn, paid out when the day comes back
+		db.exec(`
+			CREATE TABLE game_event_v4 (
+				seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE,
+				kind TEXT NOT NULL CHECK(kind IN ('task','subtask','task_reverse','task_adjust','work','buy','spend','expire','reset','offline','online')),
+				points_milli INTEGER NOT NULL, bank_sec INTEGER NOT NULL DEFAULT 0, ref TEXT NULL,
+				date TEXT NOT NULL, minute INTEGER NOT NULL CHECK(minute BETWEEN 0 AND 1439), created_at TEXT NOT NULL
+			);
+			INSERT INTO game_event_v4(seq,id,kind,points_milli,bank_sec,ref,date,minute,created_at)
+				SELECT seq,id,kind,points_milli,bank_sec,ref,date,minute,created_at FROM game_event ORDER BY seq;
+			DROP TABLE game_event;
+			ALTER TABLE game_event_v4 RENAME TO game_event;
+			CREATE INDEX idx_game_event_ref ON game_event(ref);
+			CREATE TABLE game_held (
+				ref TEXT PRIMARY KEY, kind TEXT NOT NULL CHECK(kind IN ('task','subtask','work')),
+				points_milli INTEGER NOT NULL, date TEXT NOT NULL
+			);
+			CREATE INDEX idx_game_held_date ON game_held(date);
+			UPDATE meta SET value=4 WHERE key='game_schema';
+		`);
+		version = 4;
+	}
+	if (version !== 4) throw new Error('Cannot open a game database from a newer version');
 }
 
 const toMilli = (n: number) => Math.round(n * 1000);
@@ -202,7 +248,7 @@ export function clientEvent(e: z.infer<typeof eventInput>): GameEvent {
 /** Newest first, with the task title joined in for task events */
 export function recentEvents(db: DatabaseSync, limit: number) {
 	return db.prepare(`SELECT e.seq,e.id,e.kind,e.points_milli,e.bank_sec,e.ref,e.date,e.minute,e.created_at,t.title
-		FROM game_event e LEFT JOIN task t ON e.kind IN ('task','subtask','task_reverse','task_adjust') AND t.id = e.ref
+		FROM game_event e LEFT JOIN task t ON e.kind IN ('task','subtask','task_reverse','task_adjust','offline','online') AND t.id = e.ref
 		ORDER BY e.seq DESC LIMIT ?`).all(limit) as unknown as (GameEvent & { seq: number; title: string | null })[];
 }
 
@@ -225,26 +271,110 @@ function completionMilli(db: DatabaseSync, taskId: string): number | undefined {
 	return r?.points_milli;
 }
 
+/** A task earns while it is done and not (soft-)deleted */
+const counts = (t: Pick<TaskRow, 'status' | 'deleted_at'>) => t.status === 'done' && t.deleted_at === null;
+
+// -- Offline days. Inline SQL on offline_day (owned by ../offline.ts, which imports this module) avoids an import cycle
+type Held = { ref: string; kind: 'task' | 'subtask' | 'work'; points_milli: number; date: string };
+const isOfflineDay = (db: DatabaseSync, date: string) => !!db.prepare('SELECT 1 FROM offline_day WHERE date=?').get(date);
+const heldRow = (db: DatabaseSync, ref: string) => db.prepare('SELECT ref,kind,points_milli,date FROM game_held WHERE ref=?').get(ref) as Held | undefined;
+const hold = (db: DatabaseSync, h: Held) => db.prepare('INSERT OR REPLACE INTO game_held(ref,kind,points_milli,date) VALUES(?,?,?,?)').run(h.ref, h.kind, h.points_milli, h.date);
+const unhold = (db: DatabaseSync, ref: string) => db.prepare('DELETE FROM game_held WHERE ref=?').run(ref);
+/** The TZ_APP day a done task counts on (null for the 1970 sentinel of imported history, which no day can switch off) */
+const doneDay = (t: Pick<TaskRow, 'completed_at'>) => (t.completed_at && t.completed_at >= '2000-01-01' ? dayOf(t.completed_at) : null);
+const taskKind = (t: Pick<TaskRow, 'parent_id'>) => (t.parent_id === null ? 'task' : 'subtask');
+
+/** Pay a held award back: an 'online' event; a task gets its award row again */
+function release(db: DatabaseSync, h: Held) {
+	unhold(db, h.ref);
+	if (!h.points_milli) return;
+	const ev = serverEvent(db, 'online', h.points_milli, h.ref);
+	if (h.kind !== 'work') db.prepare('INSERT OR REPLACE INTO game_task_award(task_id,event_id,points_milli) VALUES(?,?,?)').run(h.ref, ev.id, h.points_milli);
+}
+
+/** Points a focus session currently gives: its work event plus later offline/online corrections, since the last points reset */
+function sessionNetMilli(db: DatabaseSync, sessionId: string): number {
+	return (db.prepare(`SELECT COALESCE(SUM(points_milli),0) AS p FROM game_event WHERE ref=? AND kind IN ('work','offline','online')
+		AND seq > (SELECT COALESCE(MAX(seq),0) FROM game_event WHERE kind='reset' AND ref='points')`).get(sessionId) as { p: number }).p;
+}
+
+/**
+ * A day was switched off: every task award for a task completed that day, and the work points of every focus session
+ * dated that day, are taken back with one 'offline' event each and held in game_held (exactly what was earned).
+ * Runs even while game mode is off, like task_reverse.
+ */
+export function dayOffline(db: DatabaseSync, date: string) {
+	const awarded = db.prepare(`SELECT a.task_id, a.points_milli, t.parent_id, t.completed_at FROM game_task_award a
+		JOIN task t ON t.id = a.task_id WHERE t.completed_at IS NOT NULL`).all() as { task_id: string; points_milli: number; parent_id: string | null; completed_at: string }[];
+	for (const a of awarded) {
+		if (doneDay(a) !== date) continue;
+		if (a.points_milli) serverEvent(db, 'offline', -a.points_milli, a.task_id);
+		db.prepare('DELETE FROM game_task_award WHERE task_id=?').run(a.task_id);
+		hold(db, { ref: a.task_id, kind: taskKind(a), points_milli: a.points_milli, date });
+	}
+	const sessions = db.prepare("SELECT id FROM focus_session WHERE date=? AND kind <> 'break'").all(date) as { id: string }[];
+	for (const s of sessions) {
+		if (heldRow(db, s.id)) continue;
+		const net = sessionNetMilli(db, s.id);
+		if (net <= 0) continue;
+		serverEvent(db, 'offline', -net, s.id);
+		hold(db, { ref: s.id, kind: 'work', points_milli: net, date });
+	}
+}
+
+/** A day was switched back on: everything held for it is paid back ('online' events); held tasks no longer done are dropped */
+export function dayOnline(db: DatabaseSync, date: string) {
+	for (const h of db.prepare('SELECT ref,kind,points_milli,date FROM game_held WHERE date=? ORDER BY ref').all(date) as Held[]) {
+		if (h.kind !== 'work') {
+			const t = db.prepare('SELECT status,deleted_at,completed_at FROM task WHERE id=?').get(h.ref) as Pick<TaskRow, 'status' | 'deleted_at' | 'completed_at'> | undefined;
+			if (!t || !counts(t) || doneDay(t) !== date || db.prepare('SELECT 1 FROM game_task_award WHERE task_id=?').get(h.ref)) { unhold(db, h.ref); continue; }
+		}
+		release(db, h);
+	}
+}
+
 /**
  * Keep a task's award in step with its status, inside the task write's transaction:
- * - not done (todo/doing/cancelled/delayed) with an award: compensate and drop it, even while game mode is off;
- * - just became done, no award, game mode on: award its value;
+ * - not done (todo/doing/cancelled/delayed) or soft-deleted, with an award: compensate and drop it, even while game mode is off;
+ * - just became done (or a done task was restored from delete), no award, game mode on: award its value;
  * - done top-level task whose override changed, game mode on: adjust by the difference (a cleared override
  *   goes back to the value earned at completion, never the current tier value).
- * Soft delete is not a status change, so a deleted completed task keeps its points.
  */
 export function onTaskWrite(db: DatabaseSync, before: TaskRow | undefined, after: TaskRow, pointsChanged: boolean) {
 	const award = db.prepare('SELECT event_id,points_milli FROM game_task_award WHERE task_id=?').get(after.id) as { event_id: string; points_milli: number } | undefined;
-	const done = after.status === 'done';
-	if (!done) {
+	const held = heldRow(db, after.id);
+	if (!counts(after)) {
+		if (held) unhold(db, after.id);
 		if (!award) return;
 		serverEvent(db, 'task_reverse', -award.points_milli, after.id);
 		db.prepare('DELETE FROM game_task_award WHERE task_id=?').run(after.id);
 		return;
 	}
+	// Offline days: a task done on one earns nothing now; what it would earn is held until the day comes back
+	const off = doneDay(after);
+	if (off !== null && isOfflineDay(db, off)) {
+		if (award) {
+			if (award.points_milli) serverEvent(db, 'offline', -award.points_milli, after.id);
+			db.prepare('DELETE FROM game_task_award WHERE task_id=?').run(after.id);
+			hold(db, { ref: after.id, kind: taskKind(after), points_milli: award.points_milli, date: off });
+		} else if (held) {
+			// A changed override re-values what is held (a cleared one keeps the held value)
+			const points_milli = pointsChanged && after.parent_id === null && after.points !== null ? taskValueMilli(db, after) : held.points_milli;
+			if (held.date !== off || points_milli !== held.points_milli) hold(db, { ...held, date: off, points_milli });
+		} else if (isEnabled(db) && !(before && counts(before))) {
+			hold(db, { ref: after.id, kind: taskKind(after), points_milli: taskValueMilli(db, after), date: off });
+		}
+		return;
+	}
+	// Held, but its day is no longer offline (the completion moved to another day): pay it back
+	if (held) {
+		if (award) unhold(db, after.id);
+		else release(db, held);
+		return;
+	}
 	if (!isEnabled(db)) return;
 	if (!award) {
-		if (before?.status === 'done') return;
+		if (before && counts(before)) return;
 		const value = taskValueMilli(db, after);
 		const ev = serverEvent(db, after.parent_id === null ? 'task' : 'subtask', value, after.id);
 		db.prepare('INSERT INTO game_task_award(task_id,event_id,points_milli) VALUES(?,?,?)').run(after.id, ev.id, value);
@@ -267,7 +397,28 @@ export function onSessionInserted(db: DatabaseSync, s: { id: string; duration_se
 	if (r.enabled !== 1) return;
 	const milli = Math.round(s.duration_sec * r.work_rate_milli / 60);
 	if (milli <= 0) return;
+	// A session on an offline day earns nothing now; its points are held until the day comes back
+	if (isOfflineDay(db, s.date)) { if (!heldRow(db, s.id)) hold(db, { ref: s.id, kind: 'work', points_milli: milli, date: s.date }); return; }
 	serverEvent(db, 'work', milli, s.id, `work_${s.id}`, { date: s.date, minute: s.start_min });
+}
+
+/**
+ * Manual reset (Game page), one compensating `reset` event:
+ * - points: the balance goes to 0 and every current task award is dropped, so tasks finished before the reset
+ *   no longer give anything back when unchecked or deleted;
+ * - time: bought free time goes to 0 (also clearing any overspend below 0).
+ * Returns the event, or null if there was nothing to reset.
+ */
+export function resetGame(db: DatabaseSync, target: z.infer<typeof resetInput>['target']): GameEvent | null {
+	settleDay(db);
+	const r = db.prepare('SELECT COALESCE(SUM(points_milli),0) AS p, COALESCE(SUM(bank_sec),0) AS b FROM game_event').get() as { p: number; b: number };
+	// Held offline-day points go too, so switching a day back on after a reset gives nothing back
+	if (target === 'points') db.exec('DELETE FROM game_task_award; DELETE FROM game_held');
+	const points_milli = target === 'points' ? -r.p : 0;
+	const bank_sec = target === 'time' ? -r.b : 0;
+	if (!points_milli && !bank_sec) return null;
+	const when = journalNow();
+	return insertEvent(db, { id: `reset_${randomUUID()}`, kind: 'reset', points_milli, bank_sec, ref: target, date: when.date, minute: when.minute, created_at: nowISO() }).row;
 }
 
 export function exportGame(db: DatabaseSync) {
@@ -276,18 +427,20 @@ export function exportGame(db: DatabaseSync) {
 		settings,
 		tier_points: Object.entries(tier_points).map(([k, v]) => ({ tier_id: Number(k), points: v })),
 		events: db.prepare(`SELECT ${EVENT_COLS} FROM game_event ORDER BY seq`).all() as unknown as GameEvent[],
-		awards: db.prepare('SELECT task_id,event_id,points_milli FROM game_task_award ORDER BY task_id').all() as { task_id: string; event_id: string; points_milli: number }[]
+		awards: db.prepare('SELECT task_id,event_id,points_milli FROM game_task_award ORDER BY task_id').all() as { task_id: string; event_id: string; points_milli: number }[],
+		held: db.prepare('SELECT ref,kind,points_milli,date FROM game_held ORDER BY ref').all() as Held[]
 	};
 }
 
 /** Replaces the whole ledger and settings with the backup contents */
 export function restoreGame(db: DatabaseSync, g: z.infer<typeof gameBackup>) {
-	db.exec('DELETE FROM game_event; DELETE FROM game_task_award');
+	db.exec('DELETE FROM game_event; DELETE FROM game_task_award; DELETE FROM game_held');
 	writeSettings(db, g.settings);
 	writeTierPoints(db, g.tier_points);
 	for (const e of g.events) insertEvent(db, e);
 	const award = db.prepare('INSERT OR REPLACE INTO game_task_award(task_id,event_id,points_milli) VALUES(?,?,?)');
 	for (const a of g.awards) award.run(a.task_id, a.event_id, a.points_milli);
+	for (const h of g.held ?? []) hold(db, h);
 	// The restored balance counts as today's: the next rollover happens tomorrow
 	db.prepare('UPDATE game_settings SET settled_date=? WHERE id=1').run(today());
 }

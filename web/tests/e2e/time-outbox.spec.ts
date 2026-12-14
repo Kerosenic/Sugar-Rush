@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { restoreOldCategories } from './legacy-categories.ts';
+import { journalCategories } from './legacy-categories.ts';
 
-test.beforeEach(async ({ request }) => { await restoreOldCategories(request); });
+test.beforeEach(async ({ request }) => { await journalCategories(request); });
 
 async function login(page: Page) {
 	await page.goto('/');
@@ -21,7 +21,8 @@ async function beginCapture(page: Page, date: string, title: string, start?: str
 }
 
 async function saveCapture(sheet: Locator) {
-	await sheet.getByRole('button', { name: '8', exact: true }).tap();
+	await sheet.getByRole('group', { name: 'Happiness' }).getByRole('button', { name: '8', exact: true }).tap();
+	await sheet.getByRole('button', { name: 'Save', exact: true }).tap();
 }
 
 async function serverEntries(page: Page, date: string) {

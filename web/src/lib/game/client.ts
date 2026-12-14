@@ -28,7 +28,8 @@ export interface GameSnapshot {
 export type GameEventInput =
 	| { id: string; kind: 'buy'; minutes: number; cost_milli: number; date: string; minute: number }
 	| { id: string; kind: 'spend'; seconds: number; ref: string; date: string; minute: number };
-export type EventKind = 'task' | 'subtask' | 'task_reverse' | 'task_adjust' | 'work' | 'buy' | 'spend' | 'expire';
+export type EventKind = 'task' | 'subtask' | 'task_reverse' | 'task_adjust' | 'work' | 'buy' | 'spend' | 'expire' | 'reset' | 'offline' | 'online';
+export type ResetTarget = 'points' | 'time';
 export interface LedgerEvent {
 	seq: number; id: string; kind: EventKind; points_milli: number; bank_sec: number; ref: string | null;
 	date: string; minute: number; created_at: string; title: string | null;
@@ -42,6 +43,7 @@ export const game = {
 	get: () => req<GameSnapshot>('GET', '/game'),
 	saveSettings: (s: GameSettings) => req<GameSettings>('PUT', '/game/settings', s),
 	addEvent: (e: GameEventInput) => req<unknown>('POST', '/game/events', e),
+	reset: (target: ResetTarget) => req<{ event: LedgerEvent | null }>('POST', '/game/reset', { target }),
 	events: (limit = 20) => req<{ events: LedgerEvent[] }>('GET', '/game/events?limit=' + limit)
 };
 

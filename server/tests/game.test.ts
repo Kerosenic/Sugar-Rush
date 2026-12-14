@@ -37,11 +37,11 @@ function api() {
 }
 
 describe('migrations', () => {
-	it('a fresh database has task_schema 2, game_schema 2 and default settings', async () => {
+	it('a fresh database has task_schema 2, game_schema 4 and default settings', async () => {
 		const { db, snapshot } = api();
 		const meta = (k: string) => db.prepare('SELECT value FROM meta WHERE key=?').get(k)?.value;
 		expect(meta('task_schema')).toBe(2);
-		expect(meta('game_schema')).toBe(2);
+		expect(meta('game_schema')).toBe(4);
 		const cols = (db.prepare('PRAGMA table_info(task)').all() as { name: string }[]).map((c) => c.name);
 		expect(cols).toContain('points');
 		const s = await snapshot();
@@ -212,11 +212,25 @@ describe('task awards', () => {
 		expect(await balance()).toBe(10000);
 	});
 
-	it('soft-deleting a completed task keeps its points', async () => {
+	it('soft-deleting a completed task takes its points back (subtree too); restoring earns them again', async () => {
 		const { request, change, balance, enable } = api();
 		await enable();
 		await change('a', { title: 'A', status: 'done' });
+		await change('s', { title: 'S', parent_id: 'a', status: 'done' });
+		expect(await balance()).toBe(15000);
 		expect((await request('DELETE', '/tasks/a')).status).toBe(204);
+		expect(await balance()).toBe(0);
+		// Undo through sync (later than the server-clock delete): both come back
+		const later = (n: number) => new Date(Date.now() + n * 1000).toISOString();
+		await change('a', { deleted_at: null }, later(1));
+		await change('s', { deleted_at: null }, later(2));
+		expect(await balance()).toBe(15000);
+		// Deleting a task that is not done changes nothing; deleting while off still takes back
+		await change('b', { title: 'B' });
+		await change('b', { deleted_at: later(3) }, later(3));
+		expect(await balance()).toBe(15000);
+		await request('PUT', '/game/settings', { ...(await read<{ settings: GameSettings }>(request('GET', '/game'))).settings, enabled: false, updated_at: later(4) });
+		await change('s', { deleted_at: later(5) }, later(5));
 		expect(await balance()).toBe(10000);
 	});
 
@@ -335,19 +349,54 @@ describe('work points and ledger events', () => {
 					kind TEXT NOT NULL CHECK(kind IN ('task','subtask','task_reverse','task_adjust','work','buy','spend')),
 					points_milli INTEGER NOT NULL, bank_sec INTEGER NOT NULL DEFAULT 0, ref TEXT NULL,
 					date TEXT NOT NULL, minute INTEGER NOT NULL, created_at TEXT NOT NULL);
-				DROP TABLE game_event; ALTER TABLE ge1 RENAME TO game_event;
+				DROP TABLE game_event; ALTER TABLE ge1 RENAME TO game_event; DROP TABLE game_held;
 				ALTER TABLE game_settings DROP COLUMN settled_date; ALTER TABLE game_settings DROP COLUMN carry_cap;
 				UPDATE meta SET value=1 WHERE key='game_schema';
 				INSERT INTO game_event(id,kind,points_milli,date,minute,created_at) VALUES('w1','work',500000,'2026-12-10',0,'x');`);
 			first.close();
 			const db = openDb(path);
-			expect(db.prepare("SELECT value FROM meta WHERE key='game_schema'").get()!.value).toBe(2);
+			expect(db.prepare("SELECT value FROM meta WHERE key='game_schema'").get()!.value).toBe(4);
+			// v3 accepts 'reset' events
+			db.prepare("INSERT INTO game_event(id,kind,points_milli,date,minute,created_at) VALUES('r1','reset',-1,'2026-12-10',0,'x')").run();
 			expect(db.prepare('SELECT carry_cap, settled_date IS NOT NULL AS s FROM game_settings').get()).toEqual({ carry_cap: 100, s: 1 });
-			expect(db.prepare('SELECT seq, points_milli FROM game_event').all()).toEqual([{ seq: 1, points_milli: 500000 }]);
+			expect(db.prepare('SELECT seq, points_milli FROM game_event').all()).toEqual([{ seq: 1, points_milli: 500000 }, { seq: 2, points_milli: -1 }]);
 			db.close();
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}
+	});
+
+	it('reset points: balance to 0, earlier awards are forgotten, later ones count', async () => {
+		const { request, change, balance, enable, events } = api();
+		await enable();
+		await change('a', { title: 'A', status: 'done' });
+		await read(request('POST', '/game/events', { id: 'b1', kind: 'buy', minutes: 5, cost_milli: 5000, date: '2026-12-10', minute: 600 }));
+		expect(await balance()).toBe(5000);
+		expect(await read(request('POST', '/game/reset', { target: 'points' }))).toMatchObject({ event: { kind: 'reset', points_milli: -5000, bank_sec: 0, ref: 'points' } });
+		const snap = await read<Snapshot>(request('GET', '/game'));
+		expect(snap).toMatchObject({ balance_milli: 0, bank_sec: 300, awards: {} });
+		expect((await events())[0]).toMatchObject({ kind: 'reset', title: null });
+		// A task finished before the reset gives nothing back when unchecked or deleted
+		await change('a', { status: 'todo' });
+		expect(await balance()).toBe(0);
+		await change('a', { status: 'done' });
+		expect(await balance()).toBe(10000);
+		// Nothing to reset: no event
+		await read(request('POST', '/game/reset', { target: 'points' }));
+		expect(await read(request('POST', '/game/reset', { target: 'points' }))).toEqual({ event: null });
+	});
+
+	it('reset time: bought free time to 0, an overspend included; points stay', async () => {
+		const { request, snapshot, enable } = api();
+		await enable();
+		await read(request('POST', '/game/events', { id: 'b1', kind: 'buy', minutes: 5, cost_milli: 0, date: '2026-12-10', minute: 600 }));
+		await read(request('POST', '/game/events', { id: 'u1', kind: 'spend', seconds: 400, ref: 'run', date: '2026-12-10', minute: 601 }));
+		expect(await read(request('POST', '/game/reset', { target: 'time' }))).toMatchObject({ event: { kind: 'reset', points_milli: 0, bank_sec: 100, ref: 'time' } });
+		await read(request('POST', '/game/events', { id: 'b2', kind: 'buy', minutes: 5, cost_milli: 0, date: '2026-12-10', minute: 602 }));
+		expect((await snapshot()).bank_sec).toBe(300);
+		expect(await read(request('POST', '/game/reset', { target: 'time' }))).toMatchObject({ event: { bank_sec: -300 } });
+		expect((await snapshot()).bank_sec).toBe(0);
+		expect((await request('POST', '/game/reset', { target: 'all' })).status).toBe(400);
 	});
 
 	it('unknown game paths return a JSON 404', async () => {

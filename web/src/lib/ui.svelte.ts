@@ -58,11 +58,17 @@ if (typeof window !== 'undefined') {
 	window.addEventListener('storage', (e) => { if (e.key === K_HIDDEN) hiddenTasks.ids = readHidden(); });
 }
 
-// Per-feature visibility toggles (Settings > Visibility > Features). Per-device preferences; all on by default.
-const SHOW_KEYS = { shake: 'candy-show-shake', freeTime: 'candy-show-free-time' } as const;
+// Per-feature visibility toggles (Settings > Visibility > Features). Per-device preferences; on by default except offline jar cards.
+const SHOW_KEYS = { shake: 'candy-show-shake', freeTime: 'candy-show-free-time', history: 'candy-show-history', completed: 'candy-show-completed', offlineCard: 'candy-show-offline-card' } as const;
 export type ShowKey = keyof typeof SHOW_KEYS;
-const readShow = (k: ShowKey) => { try { return localStorage.getItem(SHOW_KEYS[k]) !== '0'; } catch { return true; } };
-export const showPrefs = $state<Record<ShowKey, boolean>>({ shake: readShow('shake'), freeTime: readShow('freeTime') });
+const SHOW_DEFAULT: Record<ShowKey, boolean> = { shake: true, freeTime: true, history: true, completed: true, offlineCard: false };
+const readShow = (k: ShowKey) => {
+	try {
+		const v = localStorage.getItem(SHOW_KEYS[k]);
+		return v === null ? SHOW_DEFAULT[k] : v !== '0';
+	} catch { return SHOW_DEFAULT[k]; }
+};
+export const showPrefs = $state<Record<ShowKey, boolean>>({ shake: readShow('shake'), freeTime: readShow('freeTime'), history: readShow('history'), completed: readShow('completed'), offlineCard: readShow('offlineCard') });
 export function setShow(k: ShowKey, show: boolean) {
 	showPrefs[k] = show;
 	try { localStorage.setItem(SHOW_KEYS[k], show ? '1' : '0'); } catch { /* Session-only if storage is unavailable */ }

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
-import { restoreOldCategories } from './legacy-categories.ts';
+import { journalCategories } from './legacy-categories.ts';
 
-test.beforeEach(async ({ request }) => { await restoreOldCategories(request); });
+test.beforeEach(async ({ request }) => { await journalCategories(request); });
 
 // Logs and Done are hidden by default; these tests navigate through them
 test.beforeEach(async ({ page }) => {
@@ -31,7 +31,8 @@ test('quick capture lets Enter activate the focused button and Escape return to 
 	await expect(sheet.getByRole('button', {name:/Mind \/ Growth/})).toBeVisible();
 	// Task-tier categories come first: step the highlight (ArrowDown = 2, ArrowRight = 1) to Body / Enjoyment
 	const config = await (await page.request.get('/api/time/config')).json() as { categories: { id: string; system?: boolean; archived: boolean }[] };
-	const body = config.categories.filter((c) => !c.system && !c.archived).findIndex((c) => c.id === 'body');
+	const { body: bodyId } = await journalCategories(page.request);
+	const body = config.categories.filter((c) => !c.system && !c.archived).findIndex((c) => c.id === bodyId);
 	for (let i = 0; i < Math.floor(body / 2); i++) await page.keyboard.press('ArrowDown');
 	if (body % 2) await page.keyboard.press('ArrowRight');
 	await page.keyboard.press('Enter');
@@ -65,9 +66,9 @@ test('reduced motion keeps full keyboard entry, and 0 saves a score of ten', asy
 	expect(rows[0]).toMatchObject({title:'Keyboard review', start_min:0, duration_min:40, happiness:10});
 });
 
-test('review sliders work from the keyboard and durations past the day are rejected', async ({page}) => {
+test('review rejects durations past the day', async ({page}) => {
 	const date = '2026-10-15';
-	await page.request.post('/api/time/entries', {data:{date, start_min:480, duration_min:60, title:'Study together',category_id:'growth'}});
+	await page.request.post('/api/time/entries', {data:{date, start_min:480, duration_min:60, title:'Study together',category_id:'untiered'}});
 	await openDay(page,date);
 	const row=page.getByRole('button',{name:/Study together/});
 	await row.click();
@@ -75,22 +76,17 @@ test('review sliders work from the keyboard and durations past the day are rejec
 	await sheet.getByLabel('Duration (minutes)').fill('1440');
 	await expect(sheet.getByRole('button',{name:'Save review'})).toBeDisabled();
 	await sheet.getByLabel('Duration (minutes)').fill('60');
-	await sheet.getByText('Fine-tune primary colors',{exact:true}).click();
-	const slider=sheet.getByRole('slider',{name:'Growth share'});
-	await slider.press('ArrowLeft');
-	await expect(slider).toHaveValue('99');
 	await sheet.getByRole('button',{name:'Save review'}).click();
 	await expect(sheet).toHaveCount(0);
 	await row.click();
-	await sheet.getByText('Fine-tune primary colors',{exact:true}).click();
-	await expect(slider).toHaveValue('99');
+	await expect(sheet).toBeVisible();
 	await page.keyboard.press('Escape');
 	await expect(row).toBeFocused();
 });
 
 test('a backdrop tap closes the sheet; with unsaved edits it only warns', async ({page}) => {
 	const date = '2026-10-16';
-	await page.request.post('/api/time/entries', {data:{date, start_min:600, duration_min:30, title:'Backdrop test',category_id:'growth'}});
+	await page.request.post('/api/time/entries', {data:{date, start_min:600, duration_min:30, title:'Backdrop test',category_id:'untiered'}});
 	await openDay(page,date);
 	const row = page.getByRole('button',{name:/Backdrop test/});
 	const sheet = page.getByRole('dialog',{name:'Review time block'});
@@ -99,7 +95,7 @@ test('a backdrop tap closes the sheet; with unsaved edits it only warns', async 
 	await page.mouse.click(12, 12);
 	await expect(sheet).toHaveCount(0);
 	await row.click();
-	await sheet.getByLabel('One-line detail').fill('Not saved yet');
+	await sheet.getByLabel('Note').fill('Not saved yet');
 	await page.mouse.click(12, 12);
 	await expect(sheet.getByText('Unsaved changes')).toBeVisible();
 	await expect(sheet).toBeVisible();

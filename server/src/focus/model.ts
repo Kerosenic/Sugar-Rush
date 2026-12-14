@@ -192,11 +192,12 @@ function merge(into: Totals, v: Totals) {
 /**
  * Work time (breaks excluded) per task tier, per legacy timer tier that has time, and untiered; plus crafts:
  * total journal time per tag, from every journal entry carrying it (timer runs and hand-logged ones alike).
+ * Offline days (switched off in the candy jar) count for nothing.
  */
 export function stats(db: DatabaseSync, date: string) {
 	const week = weekOf(date);
 	const rows = db.prepare(`SELECT tier_id, legacy_tier_id, date, SUM(duration_sec) AS sec FROM focus_session
-		WHERE kind <> 'break' GROUP BY tier_id, legacy_tier_id, date`).all() as { tier_id: number | null; legacy_tier_id: string | null; date: string; sec: number }[];
+		WHERE kind <> 'break' AND date NOT IN (SELECT date FROM offline_day) GROUP BY tier_id, legacy_tier_id, date`).all() as { tier_id: number | null; legacy_tier_id: string | null; date: string; sec: number }[];
 	const taskTiers = listTiers(db);
 	const known = new Set(taskTiers.map((t) => t.id));
 	const legacyRows = tierRows(db);
@@ -211,7 +212,7 @@ export function stats(db: DatabaseSync, date: string) {
 	// Deleted legacy tiers stay hidden along with their time
 	const legacy = legacyRows.filter((t) => !t.deleted_at && byLegacy.has(t.id)).map((t) => ({ id: t.id, name: t.name, color: t.color, ...byLegacy.get(t.id)! }));
 	const tagRows = db.prepare(`SELECT tag.value AS tag_id, date, SUM(duration_min) * 60 AS sec
-		FROM time_entry, json_each(time_entry.data, '$.tags') AS tag GROUP BY tag.value, date`).all() as { tag_id: string; date: string; sec: number }[];
+		FROM time_entry, json_each(time_entry.data, '$.tags') AS tag WHERE time_entry.date NOT IN (SELECT date FROM offline_day) GROUP BY tag.value, date`).all() as { tag_id: string; date: string; sec: number }[];
 	const byTag = tally(tagRows.map((r) => ({ key: r.tag_id, date: r.date, sec: r.sec })), date);
 	const crafts = (db.prepare('SELECT id,name FROM time_tag ORDER BY name').all() as { id: string; name: string }[])
 		.filter((t) => byTag.has(t.id)).map((t) => ({ id: t.id, name: t.name, ...byTag.get(t.id)! }));

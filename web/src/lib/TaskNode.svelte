@@ -9,7 +9,7 @@
 	import { store } from './store.svelte.ts';
 	import { taxonomy } from './taxonomy.svelte.ts';
 	import { toast } from './toast.svelte.ts';
-	import { isTaskHidden, kidsHidden, setKidsHidden, setTaskHidden, ui } from './ui.svelte.ts';
+	import { isTaskHidden, kidsHidden, setKidsHidden, setTaskHidden, showPrefs, ui } from './ui.svelte.ts';
 	import { gameStore, taskValueMilli } from './game/game.svelte.ts';
 
 	let { id, depth = 0, sortable = false, completed }: {
@@ -20,10 +20,12 @@
 	} = $props();
 
 	const t = $derived(store.tasks[id]);
-	const kids = $derived(store.children(id).filter((k) => !completed || completed.has(k.id)));
+	const allKids = $derived(store.children(id));
+	// Completed view: only today's completions. Open list: done subtasks drop out while Settings hides completed tasks.
+	const kids = $derived(allKids.filter((k) => (completed ? completed.has(k.id) : showPrefs.completed || k.status !== 'done')));
 	const isTop = $derived(t?.parent_id == null);
 	const done = $derived(t?.status === 'done');
-	const allKidsDone = $derived(kids.length > 0 && kids.every((k) => k.status === 'done' || k.status === 'cancelled'));
+	const allKidsDone = $derived(allKids.length > 0 && allKids.every((k) => k.status === 'done' || k.status === 'cancelled'));
 	let completedHidden = $state(true);
 	const hidden = $derived(kids.length > 0 && (completed ? completedHidden : kidsHidden(id)));
 

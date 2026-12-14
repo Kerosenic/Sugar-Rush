@@ -50,13 +50,14 @@ test('category editing: rename, create and archive all reach quick capture', asy
 	await card.getByRole('button', { name: 'New category' }).click();
 	const sheet = page.getByRole('dialog', { name: 'New category' });
 	await sheet.getByLabel('Name').fill('Piano practice ' + tag);
-	await sheet.getByRole('group', { name: 'Default time bucket' }).getByRole('button', { name: 'Necessary' }).click();
 	await sheet.getByLabel('Add common event').fill('Scales');
 	await sheet.getByLabel('Add common event').press('Enter');
+	// Time buckets belong to entries, not categories
+	await expect(sheet.getByLabel('Time bucket')).toHaveCount(0);
 	await sheet.getByRole('button', { name: 'Save' }).click();
 	await expect(sheet).toHaveCount(0);
 	const row = card.getByRole('button', { name: new RegExp('Piano practice ' + tag) });
-	await expect(row).toContainText('Necessary');
+	await expect(row).toContainText('1 common events');
 
 	// Selectable in quick capture, with its common events offered
 	await page.goto('/logs?date=' + (tag === 'mobile' ? '2026-08-01' : '2026-08-02'));
@@ -94,6 +95,52 @@ test('category editing: rename, create and archive all reach quick capture', asy
 	await expect(row).toHaveCount(0);
 });
 
+test('time buckets: add, rename, recolor and delete; deleting one clears it from entries', async ({ page }, info) => {
+	await login(page);
+	const tag = info.project.name;
+	const date = tag === 'mobile' ? '2026-07-20' : '2026-07-21';
+	await settingsLink(page).click();
+	const card = page.getByRole('region', { name: 'Time buckets' });
+	for (const name of ['Stolen / Distracted time', 'Sleep / Necessary', 'Break', 'Productivity', 'Craft / Development'])
+		await expect(card.getByRole('button', { name, exact: true })).toBeVisible();
+
+	await card.getByRole('button', { name: 'New bucket' }).click();
+	let sheet = page.getByRole('dialog', { name: 'New time bucket' });
+	await sheet.getByLabel('Name').fill('Reading ' + tag);
+	await sheet.getByRole('button', { name: 'Save bucket' }).click();
+	await expect(sheet).toHaveCount(0);
+	await card.getByRole('button', { name: 'Reading ' + tag, exact: true }).click();
+
+	sheet = page.getByRole('dialog', { name: 'Edit time bucket' });
+	await sheet.getByLabel('Name').fill('Books ' + tag);
+	await sheet.getByRole('button', { name: 'Save bucket' }).click();
+	await expect(card.getByRole('button', { name: 'Books ' + tag, exact: true })).toBeVisible();
+	await expect(card.getByRole('button', { name: 'Reading ' + tag, exact: true })).toHaveCount(0);
+
+	// A new bucket starts in the first unused palette color; picking another saves it
+	await card.getByRole('button', { name: 'Books ' + tag, exact: true }).click();
+	await expect(sheet.getByRole('button', { name: 'Color #A38AC4' })).toHaveAttribute('aria-pressed', 'true');
+	await expect(sheet.getByRole('button', { name: 'Save bucket' })).toBeDisabled();
+	await sheet.getByRole('button', { name: 'Color #5BB5B0' }).click();
+	await sheet.getByRole('button', { name: 'Save bucket' }).click();
+	await expect(sheet).toHaveCount(0);
+
+	// An entry picks the bucket; deleting the bucket leaves the entry with none
+	const config = await (await page.request.get('/api/time/config')).json() as { buckets: { id: string; name: string; color: string }[] };
+	const saved = config.buckets.find((b) => b.name === 'Books ' + tag)!;
+	expect(saved.color).toBe('#5BB5B0');
+	const bucket = saved.id;
+	const [entry] = await (await page.request.post('/api/time/entries', { data: { date, start_min: 600, duration_min: 30, title: 'Novel', category_id: 'untiered', bucket } })).json() as { id: string; bucket: string | null }[];
+	expect(entry.bucket).toBe(bucket);
+	await card.getByRole('button', { name: 'Books ' + tag, exact: true }).click();
+	await sheet.getByRole('button', { name: 'Delete' }).click();
+	await sheet.getByRole('button', { name: 'Confirm delete' }).click();
+	await expect(sheet).toHaveCount(0);
+	await expect(card.getByRole('button', { name: 'Books ' + tag, exact: true })).toHaveCount(0);
+	const entries = await (await page.request.get('/api/time/entries?date=' + date)).json() as { id: string; bucket: string | null }[];
+	expect(entries.find((e) => e.id === entry.id)!.bucket).toBeNull();
+});
+
 test('historical usage sorts first; rare tags can be searched, archived and restored', async ({ page }, info) => {
 	await login(page);
 	const date = info.project.name === 'mobile' ? '2026-08-03' : '2026-08-04';
@@ -108,7 +155,7 @@ test('historical usage sorts first; rare tags can be searched, archived and rest
 	for (let i = 0; i < 8; i++) await addTag('A candidate tag ' + info.project.name + ' ' + i);
 	const entries = await page.request.post('/api/time/entries', { data: Array.from({ length: 4 }, (_, i) => ({
 		date, start_min: 60 + i * 30, duration_min: 20, title: i === 3 ? 'Entry to review' : 'Library entry',
-		category_id: 'growth', tags: i === 3 ? [] : [frequent.id]
+		category_id: 'untiered', tags: i === 3 ? [] : [frequent.id]
 	})) });
 	expect(entries.ok()).toBe(true);
 	await page.goto('/logs?date=' + date);

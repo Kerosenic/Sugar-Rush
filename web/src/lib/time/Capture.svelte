@@ -2,20 +2,24 @@
 	import { tick, untrack } from 'svelte';
 	import { errorText } from '#lib/api.ts';
 	import { outbox } from './outbox.svelte.ts';
-	import { clock, minute, duration, time, type Config, type Slot, type Entry } from './client.ts';
+	import { clock, minute, duration, time, type Config, type Slot, type Entry, type Tag } from './client.ts';
+	import TagSelect from './TagSelect.svelte';
 	import TaskLink from './TaskLink.svelte';
-	let { config, date, slot, saved, skip, offline = false, busy = $bindable(false) }: {
-		config: Config; date: string; slot: Slot; saved: (newEntries: Entry[]) => void; skip: (start: number, end: number) => void; offline?: boolean; busy?: boolean;
+	let { config, date, slot, saved, skip, created, offline = false, busy = $bindable(false) }: {
+		config: Config; date: string; slot: Slot; saved: (newEntries: Entry[]) => void; skip: (start: number, end: number) => void;
+		created: (tag: Tag) => void; offline?: boolean; busy?: boolean;
 	} = $props();
 
-	const STEPS = ['Time', 'Category', 'Event', 'Happiness'];
+	const STEPS = ['Time', 'Category', 'Event', 'Ratings'];
+	const SCALES = [{ key: 'happiness', label: 'Happiness' }, { key: 'meaning', label: 'Meaning' }] as const;
 	const PRESETS: Record<number, number[]> = { 5: [5, 10, 15, 20, 30, 45, 60], 10: [10, 20, 30, 40, 60, 90, 120], 15: [15, 30, 45, 60, 90, 120] };
 
 	let start = $state(untrack(() => clock(slot.start)));
 	let length = $state(0);
 	let typed = '';
 	let step = $state(0), categoryIndex = $state(0), title = $state(''), task = $state<string | null>(null);
-	let score = $state<number | null>(null), err = $state('');
+	let ratings = $state<{ happiness: number | null; meaning: number | null }>({ happiness: null, meaning: null });
+	let tags = $state<string[]>([]), note = $state(''), addingTag = $state(false), err = $state('');
 	let submitted = false;
 	let history = $state<string[] | null>(null);
 	let input = $state<HTMLInputElement>();
@@ -79,12 +83,11 @@
 		if (request === choiceRequest) history = names;
 	}
 	function named(name: string) { if (name.trim()) { title = name.trim(); goStep(3); } }
-	function save(value: number | null) {
-		if (busy || submitted || !valid) return;
+	function save() {
+		if (busy || addingTag || submitted || !valid) return;
 		busy = true; err = '';
 		try {
-			const result = outbox.add({ date, start_min: begin, duration_min: length, category_id: cat.id, title, task_id: task, happiness: value,
-				bucket: cat.id === 'maintenance' && title === 'Sleep' ? 'sleep' : cat.id === 'growth' && title === 'Class' ? 'necessary' : null }, key);
+			const result = outbox.add({ date, start_min: begin, duration_min: length, category_id: cat.id, title, task_id: task, ...ratings, tags, note }, key);
 			submitted = true;
 			saved(result);
 			busy = false;
@@ -93,6 +96,7 @@
 	function keyboard(e: KeyboardEvent) {
 		if (busy || e.isComposing || e.metaKey || e.ctrlKey || e.altKey || e.key === 'Tab' || e.key === 'Escape') return;
 		const k = e.key;
+		if (e.target instanceof HTMLTextAreaElement) return;
 		if (e.target instanceof HTMLInputElement) {
 			// Backspace in an empty event name goes back one step
 			if (step === 2 && k === 'Backspace' && e.target === input && !title) { e.preventDefault(); goStep(1); }
@@ -110,8 +114,8 @@
 		}
 		else if (step === 1 && k === 'Enter') choose(categoryIndex);
 		else if (step === 2 && k.length === 1 && k !== ' ') { input?.focus(); return; }
-		else if (step === 3 && /^\d$/.test(k)) score = Number(k) || 10;
-		else if (step === 3 && k === 'Enter') void save(score);
+		else if (step === 3 && /^\d$/.test(k)) ratings.happiness = Number(k) || 10;
+		else if (step === 3 && k === 'Enter') save();
 		else if (step > 0 && k === 'Backspace') goStep(step - 1);
 		else return;
 		e.preventDefault();
@@ -148,11 +152,18 @@
 		{#if history !== null}
 			<div class="chips">{#each suggestions as name (name)}<button onclick={() => named(name)}>{name}</button>{/each}</div>
 		{:else}<small role="status">Loading common events…</small>{/if}
-		<TaskLink value={task} change={linked => { task = linked?.id ?? null; if (linked && !title.trim()) title = linked.title; }}/>
+		<TaskLink value={task} category={cat} change={linked => { task = linked?.id ?? null; if (linked && !title.trim()) title = linked.title; }}/>
 	{:else}
-		<strong class="named">{title}</strong><small>How happy was this stretch? One tap saves it</small>
-		<div class="scores">{#each Array.from({ length: 10 }, (_, i) => i + 1) as n}<button disabled={busy} class:selected={score === n} onclick={() => save(n)}>{n}</button>{/each}</div>
-		<div class="sheet-foot"><button class="btn ghost sm block" disabled={busy} onclick={() => save(score)}>{score === null ? 'Skip rating and save' : 'Save ' + score}</button></div>
+		<strong class="named">{title}</strong><small>All optional; you can still change them in review</small>
+		{#each SCALES as s (s.key)}
+			<div class="group" role="group" aria-label={s.label}>
+				<span class="legend">{s.label}<small>{ratings[s.key] === null ? 'Not rated' : ratings[s.key] + ' / 10'}</small></span>
+				<div class="scores">{#each Array.from({ length: 10 }, (_, i) => i + 1) as n}<button disabled={busy} aria-pressed={ratings[s.key] === n} onclick={() => ratings[s.key] = ratings[s.key] === n ? null : n}>{n}</button>{/each}</div>
+			</div>
+		{/each}
+		<TagSelect tags={config.tags} usage={config.tag_usage} selected={tags} change={(ids) => tags = ids} {created} {offline} bind:busy={addingTag}/>
+		<label>Note<textarea bind:value={note} maxlength="5000" rows="2" placeholder="Note (optional)"></textarea></label>
+		<div class="sheet-foot"><button class="btn sm block" disabled={busy || addingTag} onclick={save}>Save</button></div>
 	{/if}
 	</div>{/key}
 	{#if err}<div role="alert" class="notice warn">{err}</div>{/if}
@@ -174,15 +185,21 @@
 	.grow { flex: 1; }
 	.named { font-weight: 500; font-size: 17px; overflow-wrap: anywhere; margin-bottom: -6px; }
 	.times { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-	label { display: grid; min-width: 0; gap: 4px; font-size: 13px; color: var(--muted); }
+	label, .group { display: grid; min-width: 0; gap: 4px; font-size: 13px; color: var(--muted); }
+	.legend { display: flex; justify-content: space-between; align-items: baseline; }
+	.legend small { font-size: 12px; font-variant-numeric: tabular-nums; }
 	input { width: 100%; min-width: 0; --px: 1px; --frame: var(--line); border: var(--px) solid transparent; min-height: 44px; --fill: var(--soft); background: var(--pxr); padding: 5px 12px; font-size: 16px; color: var(--ink); outline: none; }
-	input:focus { --frame: var(--ink); --fill: var(--card); }
+	input:focus, textarea:focus { --frame: var(--ink); --fill: var(--card); }
+	textarea { width: 100%; min-width: 0; --px: 1px; --frame: var(--line); border: var(--px) solid transparent; min-height: 66px; --fill: var(--soft); background: var(--pxr); padding: 8px 12px; font: inherit; font-size: 16px; color: var(--ink); outline: none; resize: vertical; field-sizing: content; }
 	form input { flex: 1; }
 	.scores, .palette { display: grid; gap: 6px; }
-	.scores { grid-template-columns: repeat(5, 1fr); } .palette { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+	.scores { grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 4px; }
+	@media (max-width: 380px) { .scores { grid-template-columns: repeat(5, 1fr); } } .palette { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 	.scores button, .chips button, .palette button { min-height: 44px; --fill: var(--soft); background: var(--pxr); --px: 1px; --frame: var(--line); border: var(--px) solid transparent; transition: border-color var(--dur-fast), background-color var(--dur-fast); }
 	.chips button { padding: 4px 14px; max-width: 100%; overflow-wrap: anywhere; font-size: 14px; }
-	.palette .selected, .scores .selected, .chips .selected { --frame: var(--ink); --fill: var(--card); }
+	.palette .selected, .chips .selected { --frame: var(--ink); --fill: var(--card); }
+	.scores button { min-height: 40px; color: var(--ink); font-variant-numeric: tabular-nums; }
+	.scores [aria-pressed=true] { --fill: var(--ink); color: var(--on-ink); --frame: var(--ink); }
 	.step-body button:disabled { opacity: .45; cursor: default; }
 	@media (hover: hover) { .step-body button:not(.btn):not(:disabled):hover { border-color: var(--ink); } }
 	.palette button { display: flex; align-items: center; gap: 8px; text-align: left; padding: 8px 10px; font-size: 14px; }

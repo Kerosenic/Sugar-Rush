@@ -3,10 +3,12 @@
 	import { api, errorText } from '#lib/api.ts';
 	import { store } from '#lib/store.svelte.ts';
 	import { favorites } from '#lib/favorites.svelte.ts';
+	import { offlineDays } from '#lib/offline-days.svelte.ts';
 	import { outbox } from '#lib/time/outbox.svelte.ts';
 	import Preferences from '#lib/time/Preferences.svelte';
 	import Categories from '#lib/time/Categories.svelte';
 	import TagManager from '#lib/time/TagManager.svelte';
+	import BucketManager from '#lib/time/BucketManager.svelte';
 	import TaxonomySetup from '#lib/TaxonomySetup.svelte';
 	import { taxonomy } from '#lib/taxonomy.svelte.ts';
 	import { loadConfig } from '#lib/time/cache.ts';
@@ -69,10 +71,12 @@
 			store.reset();
 			gameStore.reset();
 			favorites.reset();
+			offlineDays.reset();
 			void taxonomy.reload();
 			await store.sync();
 			void gameStore.refresh();
 			void favorites.refresh();
+			void offlineDays.refresh();
 			msg = `Restored ${r.imported} tasks`;
 			pending = null;
 			preview = null;
@@ -114,12 +118,27 @@
 			{/each}
 		</div>
 		<h3 class="sub">Features</h3>
-		<p class="label">Hide extras you find distracting.</p>
+		<p class="label">Hide extras you find distracting. History covers the jar's completion timeline and the Game points history. Completed tasks covers the "Completed today" card and done subtasks on the To-do page. Offline jars shows a grey card for days called offline instead of skipping them.</p>
 		<div class="toggles">
 			<label class="toggle">
 				<PixelIcon name="jar" size={20} />
 				<span>Shake jar button</span>
 				<input type="checkbox" role="switch" data-testid="shake-toggle" checked={showPrefs.shake} onchange={(e) => setShow('shake', e.currentTarget.checked)}/>
+			</label>
+			<label class="toggle">
+				<PixelIcon name="logs" size={20} />
+				<span>History</span>
+				<input type="checkbox" role="switch" data-testid="history-toggle" checked={showPrefs.history} onchange={(e) => setShow('history', e.currentTarget.checked)}/>
+			</label>
+			<label class="toggle">
+				<PixelIcon name="check" size={20} />
+				<span>Completed tasks in To-do</span>
+				<input type="checkbox" role="switch" data-testid="completed-toggle" checked={showPrefs.completed} onchange={(e) => setShow('completed', e.currentTarget.checked)}/>
+			</label>
+			<label class="toggle">
+				<PixelIcon name="moon" size={20} />
+				<span>Offline jars</span>
+				<input type="checkbox" role="switch" data-testid="offline-card-toggle" checked={showPrefs.offlineCard} onchange={(e) => setShow('offlineCard', e.currentTarget.checked)}/>
 			</label>
 			{#if gameStore.enabled}
 				<label class="toggle">
@@ -158,9 +177,10 @@
 		<Section id="tasks" title="Tasks" hint="Tiers and flags">
 			<TaxonomySetup/>
 		</Section>
-		<Section id="logs" title="Logs" hint="Time settings, categories and tags">
+		<Section id="logs" title="Logs" hint="Time settings, categories, buckets and tags">
 			<Preferences {loadInitialConfig}/>
 			<Categories {loadInitialConfig}/>
+			<BucketManager {loadInitialConfig}/>
 			<TagManager {loadInitialConfig}/>
 		</Section>
 	{/key}

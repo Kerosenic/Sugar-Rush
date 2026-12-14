@@ -7,7 +7,7 @@
 	import { dayOf } from '#lib/stats.ts';
 	import { store } from '#lib/store.svelte.ts';
 	import { taxonomy } from '#lib/taxonomy.svelte.ts';
-	import { folds, isTaskHidden, setFold, toggleKids, ui } from '#lib/ui.svelte.ts';
+	import { folds, isTaskHidden, setFold, showPrefs, toggleKids, ui } from '#lib/ui.svelte.ts';
 
 	let text = $state('');
 	/** Tier picked from the color dots for the next quick-add; null = no tier */
@@ -103,7 +103,7 @@
 		</div>
 	{/if}
 
-	{#if !active.length && !delayed.length && !hiddenRoots.length && !today.length}
+	{#if !active.length && !delayed.length && !hiddenRoots.length && !(showPrefs.completed && today.length)}
 		<div class="card empty">
 			<div class="big">🍬</div>
 			<div class="label">No to-dos. Go see your haul in the jar.</div>
@@ -125,16 +125,18 @@
 		</section>
 	{/if}
 
-	<section class="card" data-testid="today-done">
-		{@render fold('Completed today', today.length, folds.today, () => setFold('today', !folds.today))}
-		{#if folds.today}
-			{#each todayRoots as t (t.id)}
-				<TaskNode id={t.id} completed={todayIds} />
-			{:else}
-				<p class="label no-completions">Nothing completed today yet</p>
-			{/each}
-		{/if}
-	</section>
+	{#if showPrefs.completed}
+		<section class="card" data-testid="today-done">
+			{@render fold('Completed today', today.length, folds.today, () => setFold('today', !folds.today))}
+			{#if folds.today}
+				{#each todayRoots as t (t.id)}
+					<TaskNode id={t.id} completed={todayIds} />
+				{:else}
+					<p class="label no-completions">Nothing completed today yet</p>
+				{/each}
+			{/if}
+		</section>
+	{/if}
 
 	{#if hiddenRoots.length}
 		<section class="card" data-testid="hidden-card">
