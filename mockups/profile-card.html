@@ -1,0 +1,141 @@
+<!doctype html>
+<!-- Design mockups for the sidebar profile card. Open directly in a browser; not part of the app build. -->
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>Profile card mockups</title>
+<style>
+@font-face { font-family: 'Departure Mono'; src: url('../web/src/lib/fonts/DepartureMono.woff2') format('woff2'); }
+@font-face { font-family: 'DotGothic16'; src: url('../web/src/lib/fonts/DotGothic16.woff2') format('woff2'); }
+*, *::before, *::after {
+	box-sizing: border-box;
+	--pxr:
+		linear-gradient(var(--frame) 0 0) left var(--px) top var(--px) / calc(2 * var(--px)) var(--px) no-repeat border-box,
+		linear-gradient(var(--frame) 0 0) left var(--px) top calc(2 * var(--px)) / var(--px) var(--px) no-repeat border-box,
+		linear-gradient(var(--frame) 0 0) right var(--px) top var(--px) / calc(2 * var(--px)) var(--px) no-repeat border-box,
+		linear-gradient(var(--frame) 0 0) right var(--px) top calc(2 * var(--px)) / var(--px) var(--px) no-repeat border-box,
+		linear-gradient(var(--frame) 0 0) left var(--px) bottom var(--px) / calc(2 * var(--px)) var(--px) no-repeat border-box,
+		linear-gradient(var(--frame) 0 0) left var(--px) bottom calc(2 * var(--px)) / var(--px) var(--px) no-repeat border-box,
+		linear-gradient(var(--frame) 0 0) right var(--px) bottom var(--px) / calc(2 * var(--px)) var(--px) no-repeat border-box,
+		linear-gradient(var(--frame) 0 0) right var(--px) bottom calc(2 * var(--px)) / var(--px) var(--px) no-repeat border-box,
+		linear-gradient(var(--frame) 0 0) left calc(3 * var(--px)) top 0 / calc(100% - 6 * var(--px)) var(--px) no-repeat border-box,
+		linear-gradient(var(--frame) 0 0) left calc(3 * var(--px)) bottom 0 / calc(100% - 6 * var(--px)) var(--px) no-repeat border-box,
+		linear-gradient(var(--frame) 0 0) left 0 top calc(3 * var(--px)) / var(--px) calc(100% - 6 * var(--px)) no-repeat border-box,
+		linear-gradient(var(--frame) 0 0) right 0 top calc(3 * var(--px)) / var(--px) calc(100% - 6 * var(--px)) no-repeat border-box,
+		linear-gradient(var(--fill) 0 0) padding-box;
+}
+:root { --px: 3px; --font-pixel: 'Departure Mono', 'DotGothic16', monospace;
+	--bg: #eef0f2; --card: #fff; --soft: #f5f6f7; --line: #e3e5e8; --ink: #1d1f22; --muted: #8a8f98; --faint: #b4b8be;
+	--pink: #ffb3d9; --pink-ink: #c9598f; --pink-soft: #fff2f8; --on-ink: #fff; --on-pink: #1d1f22; }
+:root[data-theme='dark'] { --bg: #121315; --card: #1b1c1f; --soft: #24262a; --line: #303338; --ink: #eceef0; --muted: #969ba3; --faint: #6b7078;
+	--pink: #f3a3cb; --pink-ink: #ff9fcf; --pink-soft: #2b2027; --on-ink: #141517; }
+body { margin: 0; padding: 32px; background: var(--bg); color: var(--ink); font-family: var(--font-pixel); }
+h1 { font-size: 22px; margin: 0 0 6px; font-weight: 400; }
+.intro { color: var(--muted); font-size: 14px; margin: 0 0 24px; display: flex; gap: 16px; align-items: center; }
+.toggle { font: inherit; font-size: 13px; padding: 6px 12px; cursor: pointer; color: var(--ink); --px: 2px; --fill: var(--card); --frame: var(--line); border: var(--px) solid transparent; background: var(--pxr); }
+.grid { display: flex; flex-wrap: wrap; gap: 28px; }
+figure { margin: 0; }
+figcaption { font-size: 15px; margin-top: 10px; max-width: 220px; }
+figcaption small { display: block; color: var(--muted); font-size: 12px; margin-top: 4px; line-height: 1.4; }
+svg { image-rendering: pixelated; shape-rendering: crispEdges; display: block; flex: none; }
+
+/* Mock sidebar, same size and padding as the app's */
+.side { width: 220px; height: 440px; background: var(--card); border-right: 3px solid var(--line); padding: 28px 16px; display: flex; flex-direction: column; gap: 4px; }
+.side .brand { font-size: 26px; padding: 0 14px 24px; }
+.side .nav { font-size: 17px; color: var(--muted); padding: 12px 14px; display: flex; gap: 12px; align-items: center; }
+.side .nav.on { --fill: var(--ink); --frame: var(--fill); color: var(--on-ink); border: var(--px) solid transparent; background: var(--pxr); padding: 9px 11px; }
+.side .nav i { width: 18px; height: 18px; display: inline-block; background: currentColor; opacity: .6; }
+.side .foot { margin-top: auto; display: flex; flex-direction: column; gap: 8px; }
+.side .theme { align-self: flex-end; width: 36px; height: 36px; display: grid; place-items: center; color: var(--muted); }
+b { font-weight: 400; font-variant-numeric: tabular-nums; }
+
+/* A: save-slot card with avatar sprite */
+.a { display: flex; gap: 10px; align-items: center; padding: 10px; --fill: var(--card); --frame: var(--ink); border: var(--px) solid transparent; background: var(--pxr); box-shadow: 4px 4px 0 var(--pink); }
+.a .av { width: 44px; height: 44px; display: grid; place-items: center; --px: 2px; --fill: var(--pink-soft); --frame: var(--pink); border: var(--px) solid transparent; background: var(--pxr); }
+.a .who { font-size: 16px; }
+.a .row { display: flex; gap: 6px; align-items: center; font-size: 13px; color: var(--muted); margin-top: 3px; }
+.a .row b { color: var(--ink); }
+
+/* B: arcade HUD */
+.b { padding: 10px 12px; --fill: var(--ink); --frame: var(--ink); border: var(--px) solid transparent; background: var(--pxr); color: var(--on-ink); }
+.b .who { font-size: 13px; color: var(--pink); letter-spacing: 1px; }
+.b .hud { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin-top: 6px; font-size: 14px; }
+.b .hud span { color: var(--faint); }
+.b .hud b { text-align: right; color: var(--on-ink); }
+
+/* C: RPG dialogue box with name tab */
+.c { position: relative; margin-top: 14px; padding: 16px 12px 10px; --fill: var(--card); --frame: var(--ink); border: var(--px) solid transparent; background: var(--pxr); outline: 3px solid var(--card); outline-offset: -9px; box-shadow: inset 0 0 0 6px var(--card), inset 0 0 0 9px var(--line); }
+.c .tab { position: absolute; top: -14px; left: 10px; font-size: 13px; padding: 3px 8px; --px: 2px; --fill: var(--pink); --frame: var(--ink); border: var(--px) solid transparent; background: var(--pxr); color: var(--on-pink); }
+.c .row { display: flex; justify-content: space-between; align-items: center; font-size: 14px; padding: 2px 0; }
+.c .row span { display: flex; gap: 6px; align-items: center; color: var(--muted); }
+.c .more { position: absolute; right: 10px; bottom: 4px; font-size: 10px; color: var(--pink-ink); animation: blink 1s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+
+/* D: inventory slots */
+.d .who { font-size: 15px; padding: 0 2px 6px; display: flex; align-items: center; gap: 6px; }
+.d .slots { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.d .slot { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px 6px; --fill: var(--soft); --frame: var(--line); border: var(--px) solid transparent; background: var(--pxr); box-shadow: inset 0 -3px 0 var(--line); }
+.d .slot b { font-size: 14px; }
+.d .slot small { font-size: 10px; color: var(--muted); letter-spacing: 1px; }
+
+/* E: candy-wrapper banner */
+.e { position: relative; margin: 0 6px; padding: 10px 12px; --fill: var(--pink); --frame: var(--ink); border: var(--px) solid transparent; background: var(--pxr); color: var(--on-pink); }
+.e::before, .e::after { content: ''; position: absolute; top: 50%; width: 9px; height: 24px; margin-top: -12px; background: var(--pink-ink);
+	clip-path: polygon(0 0, 100% 25%, 100% 75%, 0 100%, 0 75%, 33% 50%, 0 25%); }
+.e::before { left: -12px; transform: scaleX(-1); }
+.e::after { right: -12px; }
+.e .who { font-size: 15px; }
+.e .row { display: flex; gap: 12px; font-size: 13px; margin-top: 4px; }
+.e .row span { display: flex; gap: 5px; align-items: center; }
+</style>
+</head>
+<body>
+<h1>Profile card: 5 directions</h1>
+<p class="intro">Same fonts, colors and pixel corners as the app. Sample data: Player, 387 pts, 2h 21m free time.
+	<button class="toggle" onclick="document.documentElement.dataset.theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'">Toggle light / dark</button></p>
+<div class="grid" id="grid"></div>
+
+<script>
+// Pixel sprites from text grids: each char maps to a color (CSS value) or '.' for empty
+function sprite(rows, colors, scale) {
+	const w = rows[0].length, h = rows.length;
+	let r = '';
+	rows.forEach((row, y) => [...row].forEach((ch, x) => { if (colors[ch]) r += `<rect x="${x}" y="${y}" width="1" height="1" fill="${colors[ch]}"/>`; }));
+	return `<svg width="${w * scale}" height="${h * scale}" viewBox="0 0 ${w} ${h}">${r}</svg>`;
+}
+const STAR = ['...#...', '..###..', '#######', '.#####.', '..###..', '.##.##.', '##...##'];
+const CLOCK = ['.#####.', '#..#..#', '#..#..#', '#..##.#', '#.....#', '#.....#', '.#####.'];
+const CANDY = ['X.........X', 'XX.PPPPP.XX', 'XXXPWPPPXXX', 'XX.PPPPP.XX', 'X.........X'];
+const star = (c = 'var(--pink-ink)', s = 2) => sprite(STAR, { '#': c }, s);
+const clock = (c = 'var(--muted)', s = 2) => sprite(CLOCK, { '#': c }, s);
+const candy = (s = 3) => sprite(CANDY, { X: 'var(--pink-ink)', P: 'var(--pink)', W: '#fff' }, s);
+const moon = sprite(['..###', '.##..', '##...', '##...', '##...', '.##..', '..###'], { '#': 'var(--muted)' }, 2);
+
+const designs = [
+	['A · Save slot', 'Framed card, candy avatar, hard pink drop shadow. Feels like picking a save file.',
+		`<div class="a"><div class="av">${candy(3)}</div><div><div class="who">Player</div>
+		 <div class="row">${star()}<b>387</b></div><div class="row">${clock()}<b>2h 21m</b></div></div></div>`],
+	['B · Arcade HUD', 'Dark panel, zero-padded score like an arcade cabinet. Strongest contrast.',
+		`<div class="b"><div class="who">▶ PLAYER</div><div class="hud"><span>SCORE</span><b>00387</b><span>TIME</span><b>02:21</b></div></div>`],
+	['C · Dialogue box', 'RPG text box: double border, name on a pink tab, blinking ▼ hints it opens the Game page.',
+		`<div class="c"><div class="tab">Player</div>
+		 <div class="row"><span>${star()}Points</span><b>387</b></div>
+		 <div class="row"><span>${clock()}Free time</span><b>2h 21m</b></div><div class="more">▼</div></div>`],
+	['D · Inventory', 'Name above two item slots with big icons, like an inventory bar.',
+		`<div class="d"><div class="who">${candy(2)}Player</div><div class="slots">
+		 <div class="slot">${star('var(--pink-ink)', 3)}<b>387</b><small>PTS</small></div>
+		 <div class="slot">${clock('var(--ink)', 3)}<b>2h21</b><small>TIME</small></div></div></div>`],
+	['E · Candy wrapper', 'The card is a wrapped candy: pink body with twisted ends. Most on-brand, most playful.',
+		`<div class="e"><div class="who">Player</div><div class="row"><span>${star('var(--on-pink)')}<b>387</b></span><span>${clock('var(--on-pink)')}<b>2h 21m</b></span></div></div>`],
+];
+
+document.getElementById('grid').innerHTML = designs.map(([title, note, card]) => `
+	<figure><div class="side">
+		<div class="brand">Sugar Rush</div>
+		<div class="nav on"><i></i>To-do</div><div class="nav"><i></i>Time</div><div class="nav"><i></i>Candy jar</div>
+		<div class="nav"><i></i>Game</div><div class="nav"><i></i>Settings</div>
+		<div class="foot"><div class="theme">${moon}</div>${card}</div>
+	</div><figcaption>${title}<small>${note}</small></figcaption></figure>`).join('');
+</script>
+</body>
+</html>
