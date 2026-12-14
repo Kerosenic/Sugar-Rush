@@ -1,6 +1,6 @@
 <script lang="ts">
 	import PixelIcon from '#lib/PixelIcon.svelte';
-	import { clock, duration, entryColor, shiftDay, skipped, type Category, type Slot } from './client.ts';
+	import { clock, duration, entryColor, isStolen, shiftDay, skipped, type Category, type Slot } from './client.ts';
 
 	let { date, today, slots, categories, review, change }: {
 		date: string; today: string; slots: Slot[] | null; categories: Category[]; review: boolean; change: (date: string) => void;
@@ -31,7 +31,7 @@
 	</div>
 	<div class="daybar" role="img" aria-label={'24-hour timeline, logged ' + (slots ? duration(covered) : 'loading')}>
 		{#each slots ?? [] as s (s.entry?.id ?? 'gap-'+s.start)}
-			<i class:warning={s.entry?.category_id === 'stolen'} class:skip={skipped(s.entry)} style:flex-grow={s.end - s.start}
+			<i class:warning={!!s.entry && isStolen(s.entry)} class:skip={skipped(s.entry)} style:flex-grow={s.end - s.start}
 				style:background-color={s.entry ? entryColor(s.entry, categories) : 'transparent'}
 				title={clock(s.start) + ' – ' + clock(s.end) + ' · ' + (s.entry?.title ?? 'Unfilled slot')}></i>
 		{/each}

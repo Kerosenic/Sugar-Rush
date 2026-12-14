@@ -1,4 +1,5 @@
 <script lang="ts">
+	import FlagGlyph from '#lib/FlagGlyph.svelte';
 	import PixelIcon from '#lib/PixelIcon.svelte';
 	import { openTask } from '#lib/task-sheet.ts';
 	// Recursive task row: unlimited depth; checking a top-level task puts the whole block in the candy jar (undoable), checking a subtask only checks itself
@@ -8,7 +9,7 @@
 	import { store } from './store.svelte.ts';
 	import { taxonomy } from './taxonomy.svelte.ts';
 	import { toast } from './toast.svelte.ts';
-	import { isTaskHidden, kidsHidden, setKidsHidden, setTaskHidden, ui } from './ui.svelte.ts';
+	import { isTaskHidden, kidsHidden, setKidsHidden, setTaskHidden, showPrefs, ui } from './ui.svelte.ts';
 	import { gameStore, taskValueMilli } from './game/game.svelte.ts';
 
 	let { id, depth = 0, sortable = false, completed }: {
@@ -19,10 +20,12 @@
 	} = $props();
 
 	const t = $derived(store.tasks[id]);
-	const kids = $derived(store.children(id).filter((k) => !completed || completed.has(k.id)));
+	const allKids = $derived(store.children(id));
+	// Completed view: only today's completions. Open list: done subtasks drop out while Settings hides completed tasks.
+	const kids = $derived(allKids.filter((k) => (completed ? completed.has(k.id) : showPrefs.completed || k.status !== 'done')));
 	const isTop = $derived(t?.parent_id == null);
 	const done = $derived(t?.status === 'done');
-	const allKidsDone = $derived(kids.length > 0 && kids.every((k) => k.status === 'done' || k.status === 'cancelled'));
+	const allKidsDone = $derived(allKids.length > 0 && allKids.every((k) => k.status === 'done' || k.status === 'cancelled'));
 	let completedHidden = $state(true);
 	const hidden = $derived(kids.length > 0 && (completed ? completedHidden : kidsHidden(id)));
 
@@ -134,7 +137,7 @@
 				{@render ring()}
 			</button>
 		{/if}
-		{#if t.flag && taxonomy.flag(t.flag)}<span class="flag" title={taxonomy.flagName(t.flag)} style:--flag-color={taxonomy.flagColor(t.flag)}>{taxonomy.flagName(t.flag).slice(0, 1)}</span>{/if}
+		{#if t.flag && taxonomy.flag(t.flag)}<span class="flag" title={taxonomy.flagName(t.flag)} style:--flag-color={taxonomy.flagColor(t.flag)}><FlagGlyph id={t.flag} /></span>{/if}
 		<div class="title-field">
 			{#if completed}
 				<span class="completed-title">{t.title}</span>
@@ -243,7 +246,7 @@
 	button.pts:hover, button.pts:focus-visible { border-color: var(--tier-ink, var(--pink-ink)); color: var(--ink); }
 	button.pts.own:hover, button.pts.own:focus-visible { color: var(--tier-ink, var(--on-pink)); }
 	input.pts-input { flex: none; text-decoration: none; width: 72px; height: 30px; --px: 1px; --frame: var(--ink); border: var(--px) solid transparent; --fill: var(--input-focus); background: var(--pxr); padding: 0 10px; font-size: 14px; text-align: right; }
-	.flag { color: var(--pink-ink); font-weight: 700; font-size: 14px; flex: none; }
+	.flag { color: var(--flag-color, var(--pink-ink)); display: inline-flex; align-items: center; flex: none; }
 	.add, .open { background: transparent; opacity: 0; width: 32px; height: 32px; }
 	.grip { display: grid; place-items: center; flex: none; width: 28px; height: 44px; padding: 0; color: var(--muted); cursor: grab; touch-action: none; user-select: none; opacity: .45; }
 	.grip:disabled { visibility: hidden; }

@@ -9,9 +9,11 @@ export type JournalChange =
 
 export interface DaySnapshot { entries: Entry[]; stats: Summary }
 
-// v2: entries carry `tags` instead of `people`/`location`. Snapshots from v1 are dropped, not migrated.
-const PREFIX = 'candy-time-v2:';
-const LEGACY_PREFIXES = ['candy-time-v1:'];
+// v2: entries carry `tags` instead of `people`/`location`; v5: entries carry a time `bucket`.
+// Snapshots from older versions are dropped, not migrated.
+// v6: summaries gained bucket colors, day rows, hour profile, score grid and activities
+const PREFIX = 'candy-time-v6:';
+const LEGACY_PREFIXES = ['candy-time-v1:', 'candy-time-v2:', 'candy-time-v3:', 'candy-time-v4:', 'candy-time-v5:'];
 export const configKey = PREFIX + 'config';
 const SIGNAL = 'journal-change-v1';
 export const capturePrefix = 'candy-capture:';
@@ -19,7 +21,8 @@ const SESSION = 'journal-session-v1';
 const LIMIT = 24;
 // localStorage uses UTF-16. Keep room for Sugar Rush's offline task queue.
 const CHAR_BUDGET = 512 * 1024;
-const pending = new Map<string, symbol>();
+// In-flight loads per key. A newer load (or an invalidation) supersedes the older one.
+const pending = new Map<string, { token: symbol; result: Promise<unknown> }>();
 export const dayKey = (date: string, from: string) => PREFIX + from + '/' + date;
 
 try {
@@ -64,7 +67,8 @@ function write<T>(key: string, value: T, at: number) {
 
 export function cachedConfig(): Config | null {
 	const value = read<Config>(configKey)?.value;
-	if (!value || !value.settings || !Array.isArray(value.categories) || !Array.isArray(value.tags)) return null;
+	// Configs cached before per-weekday sleep lack `settings.sleep`: refetch instead
+	if (!value || !Array.isArray(value.settings?.sleep) || !Array.isArray(value.categories) || !Array.isArray(value.tags)) return null;
 	if (value.time_zone) {
 		try {
 			const today = new Intl.DateTimeFormat('en-CA', { timeZone: value.time_zone, year:'numeric',month:'2-digit',day:'2-digit' }).format(new Date());
@@ -96,24 +100,38 @@ function cancel(change: JournalChange) {
 	for (const key of pending.keys()) if (affects(key,change)) pending.delete(key);
 }
 
-export async function loadSnapshot<T>(key: string, fetchValue: () => Promise<T>): Promise<T | null> {
+export function loadSnapshot<T>(key: string, fetchValue: () => Promise<T>): Promise<T | null> {
 	const token = Symbol();
-	pending.set(key,token);
 	const session = marker(SESSION);
 	const at = performance.timeOrigin + performance.now();
-	try {
-		const value = await fetchValue();
-		if (pending.get(key) !== token || marker(SESSION) !== session) return null;
-		write(key,value,at);
-		return value;
-	} catch (error) {
-		// A 401 clears the cache inside req(); the active page must still handle that error.
-		if (error instanceof Error && 'status' in error && error.status === 401) throw error;
-		if (pending.get(key) !== token || marker(SESSION) !== session) return null;
-		throw error;
-	} finally {
-		if (pending.get(key) === token) pending.delete(key);
-	}
+	// Several views may reload the same key at once (e.g. every Settings section after a config change).
+	// A superseded load resolves with the newer load's result, so no caller is left with stale data;
+	// one cancelled by an invalidation with no newer load resolves to null.
+	const superseded = (): Promise<T | null> | null => {
+		if (marker(SESSION) !== session) return Promise.resolve(null);
+		const current = pending.get(key);
+		if (current?.token === token) return null;
+		return (current?.result ?? Promise.resolve(null)) as Promise<T | null>;
+	};
+	const result = (async () => {
+		try {
+			const value = await fetchValue();
+			const newer = superseded();
+			if (newer) return newer;
+			write(key,value,at);
+			return value;
+		} catch (error) {
+			// A 401 clears the cache inside req(); the active page must still handle that error.
+			if (error instanceof Error && 'status' in error && error.status === 401) throw error;
+			const newer = superseded();
+			if (newer) return newer;
+			throw error;
+		} finally {
+			if (pending.get(key)?.token === token) pending.delete(key);
+		}
+	})();
+	pending.set(key,{ token, result });
+	return result;
 }
 
 export function invalidateJournal(change: JournalChange) {

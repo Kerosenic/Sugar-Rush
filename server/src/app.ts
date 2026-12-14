@@ -12,6 +12,7 @@ import { timeRoutes } from './time/routes.ts';
 import { focusRoutes } from './focus/routes.ts';
 import { gameRoutes } from './game/routes.ts';
 import { favoriteRoutes } from './favorites.ts';
+import { offlineRoutes } from './offline.ts';
 
 const CSP = [
 	"default-src 'self'",
@@ -79,6 +80,7 @@ export function createApp(db: DatabaseSync) {
 	app.route('/api/focus', focusRoutes(db));
 	app.route('/api/game', gameRoutes(db));
 	app.route('/api/favorites', favoriteRoutes(db));
+	app.route('/api/offline-days', offlineRoutes(db));
 	// Unmatched API paths return a JSON 404 instead of falling through to static hosting and returning index.html
 	app.all('/api/*', (c) => c.json({ error: { code: 'NOT_FOUND', message: 'Endpoint not found' } }, 404));
 

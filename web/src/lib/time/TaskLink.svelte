@@ -4,8 +4,13 @@
 	import type { Task } from '#lib/api.ts';
 	import { store } from '#lib/store.svelte.ts';
 	import { openTask } from '#lib/task-sheet.ts';
+	import type { Category } from './client.ts';
 
-	let { value, change, showDetails = false }: { value: string | null; change: (task: Task | null) => void; showDetails?: boolean } = $props();
+	let { value, change, showDetails = false, category = null }: {
+		value: string | null; change: (task: Task | null) => void; showDetails?: boolean;
+		/** Limits the list to tasks in this category: its task tier, or tasks with no tier for 'Untiered'. Other categories list every task */
+		category?: Category | null;
+	} = $props();
 	let expanded = $state(false), query = $state(''), limit = $state(24);
 	let search = $state<HTMLInputElement>(), trigger = $state<HTMLButtonElement>();
 	const resultsId = $props.id();
@@ -18,17 +23,23 @@
 			.map(task => {
 				const seen = new Set([task.id]);
 				const parents: string[] = [];
+				// Subtasks usually carry no tier of their own: they belong to the nearest ancestor's tier
+				let tier = task.tier;
 				let parent = task.parent_id;
 				while (parent && !seen.has(parent)) {
 					const ancestor = store.tasks[parent];
 					if (!ancestor) break;
 					seen.add(parent);
 					parents.unshift(ancestor.title);
+					tier ??= ancestor.tier;
 					parent = ancestor.parent_id;
 				}
-				return { task, path: parents.join(' / ') };
-			});
+				return { task, path: parents.join(' / '), tier };
+			})
+			.filter(({ tier }) => wanted === undefined || tier === wanted);
 	});
+	// The tier to keep: a number, null for untiered tasks, undefined for no filter
+	const wanted = $derived(category?.tier ?? (category?.id === 'untiered' ? null : undefined));
 	const results = $derived(options.filter(({ task, path }) => `${path} ${task.title}`.toLowerCase().includes(query.trim().toLowerCase())));
 
 	async function toggle() {
@@ -68,7 +79,7 @@
 					<button type="button" class="option" aria-pressed={value === task.id} onclick={() => select(task)}>
 						<span><strong>{task.title}</strong>{#if path}<small>{path}</small>{/if}</span><small>{status[task.status]}</small>
 					</button>
-				{:else}<p class="label">{query.trim() ? 'No matching tasks' : 'No tasks to link yet'}</p>{/each}
+				{:else}<p class="label">{query.trim() ? 'No matching tasks' : wanted !== undefined ? 'No tasks in ' + category!.name : 'No tasks to link yet'}</p>{/each}
 				{#if results.length > limit}<button type="button" class="btn ghost sm more" onclick={() => limit += 24}>Show more tasks</button>{/if}
 			</div>
 		</div>

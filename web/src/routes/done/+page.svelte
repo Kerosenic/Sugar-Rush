@@ -4,6 +4,8 @@
 	// Done: every completed task grouped by completion date, newest first
 	import { store } from '#lib/store.svelte.ts';
 	import { taxonomy } from '#lib/taxonomy.svelte.ts';
+	import { offlineDays } from '#lib/offline-days.svelte.ts';
+	import { onMount } from 'svelte';
 
 	let tier = $state<number | 'all'>('all');
 	let q = $state('');
@@ -11,7 +13,10 @@
 
 	const dayOf = (iso: string) => new Date(iso).toLocaleDateString('sv-SE', { timeZone: 'Asia/Shanghai' });
 
-	const tops = $derived(store.live.filter((t) => t.parent_id == null && t.status === 'done' && t.completed_at));
+	// Tasks finished on an offline day are left out (imported tasks with the 1970 sentinel have no real day)
+	const tops = $derived(store.live.filter((t) => t.parent_id == null && t.status === 'done' && t.completed_at
+		&& (t.completed_at < '2000-01-01' || !offlineDays.has(dayOf(t.completed_at)))));
+	onMount(() => void offlineDays.refresh());
 
 	const filtered = $derived(
 		tops.filter((t) => (tier === 'all' || t.tier === tier) && (!q.trim() || t.title.toLowerCase().includes(q.trim().toLowerCase())))

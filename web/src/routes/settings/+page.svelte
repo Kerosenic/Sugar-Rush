@@ -3,16 +3,19 @@
 	import { api, errorText } from '#lib/api.ts';
 	import { store } from '#lib/store.svelte.ts';
 	import { favorites } from '#lib/favorites.svelte.ts';
+	import { offlineDays } from '#lib/offline-days.svelte.ts';
 	import { outbox } from '#lib/time/outbox.svelte.ts';
 	import Preferences from '#lib/time/Preferences.svelte';
 	import Categories from '#lib/time/Categories.svelte';
 	import TagManager from '#lib/time/TagManager.svelte';
+	import BucketManager from '#lib/time/BucketManager.svelte';
 	import TaxonomySetup from '#lib/TaxonomySetup.svelte';
 	import { taxonomy } from '#lib/taxonomy.svelte.ts';
 	import { loadConfig } from '#lib/time/cache.ts';
 	import { theme, setTheme, type ThemeMode } from '#lib/theme.svelte.ts';
 	import { NAV, nav, setNavVisible } from '#lib/nav.svelte.ts';
 	import Section from '#lib/Section.svelte';
+	import { showPrefs, setShow } from '#lib/ui.svelte.ts';
 	import { gameStore } from '#lib/game/game.svelte.ts';
 	import { repeats, startRepeat, stopRepeat, templateOf } from '#lib/repeat.svelte.ts';
 	const MODES: [ThemeMode, string][] = [['system', 'Follow system'], ['light', 'Light'], ['dark', 'Dark']];
@@ -68,10 +71,12 @@
 			store.reset();
 			gameStore.reset();
 			favorites.reset();
+			offlineDays.reset();
 			void taxonomy.reload();
 			await store.sync();
 			void gameStore.refresh();
 			void favorites.refresh();
+			void offlineDays.refresh();
 			msg = `Restored ${r.imported} tasks`;
 			pending = null;
 			preview = null;
@@ -100,7 +105,8 @@
 		</div>
 	</Section>
 
-	<Section id="visibility" title="Visibility" hint="Choose which tabs show in the menu">
+	<Section id="visibility" title="Visibility" hint="Choose which tabs and features show">
+		<h3 class="sub">Tabs</h3>
 		<p class="label">Hidden tabs stay reachable by link. Settings always shows.</p>
 		<div class="toggles">
 			{#each NAV.filter((n) => !n.fixed && !n.game) as n (n.href)}
@@ -110,6 +116,37 @@
 					<input type="checkbox" role="switch" checked={!nav.hidden.includes(n.href)} onchange={(e) => setNavVisible(n.href, e.currentTarget.checked)}/>
 				</label>
 			{/each}
+		</div>
+		<h3 class="sub">Features</h3>
+		<p class="label">Hide extras you find distracting. History covers the jar's completion timeline and the Game points history. Completed tasks covers the "Completed today" card and done subtasks on the To-do page. Offline jars shows a grey card for days called offline instead of skipping them.</p>
+		<div class="toggles">
+			<label class="toggle">
+				<PixelIcon name="jar" size={20} />
+				<span>Shake jar button</span>
+				<input type="checkbox" role="switch" data-testid="shake-toggle" checked={showPrefs.shake} onchange={(e) => setShow('shake', e.currentTarget.checked)}/>
+			</label>
+			<label class="toggle">
+				<PixelIcon name="logs" size={20} />
+				<span>History</span>
+				<input type="checkbox" role="switch" data-testid="history-toggle" checked={showPrefs.history} onchange={(e) => setShow('history', e.currentTarget.checked)}/>
+			</label>
+			<label class="toggle">
+				<PixelIcon name="check" size={20} />
+				<span>Completed tasks in To-do</span>
+				<input type="checkbox" role="switch" data-testid="completed-toggle" checked={showPrefs.completed} onchange={(e) => setShow('completed', e.currentTarget.checked)}/>
+			</label>
+			<label class="toggle">
+				<PixelIcon name="moon" size={20} />
+				<span>Offline jars</span>
+				<input type="checkbox" role="switch" data-testid="offline-card-toggle" checked={showPrefs.offlineCard} onchange={(e) => setShow('offlineCard', e.currentTarget.checked)}/>
+			</label>
+			{#if gameStore.enabled}
+				<label class="toggle">
+					<PixelIcon name="time" size={20} />
+					<span>Free time in sidebar</span>
+					<input type="checkbox" role="switch" data-testid="free-time-toggle" checked={showPrefs.freeTime} onchange={(e) => setShow('freeTime', e.currentTarget.checked)}/>
+				</label>
+			{/if}
 		</div>
 	</Section>
 
@@ -140,9 +177,10 @@
 		<Section id="tasks" title="Tasks" hint="Tiers and flags">
 			<TaxonomySetup/>
 		</Section>
-		<Section id="logs" title="Logs" hint="Time settings, categories and tags">
+		<Section id="logs" title="Logs" hint="Time settings, categories, buckets and tags">
 			<Preferences {loadInitialConfig}/>
 			<Categories {loadInitialConfig}/>
+			<BucketManager {loadInitialConfig}/>
 			<TagManager {loadInitialConfig}/>
 		</Section>
 	{/key}
@@ -171,6 +209,8 @@
 
 <style>
 	.label { margin: 0; }
+	.sub { margin: 8px 0 0; font-family: var(--font-pixel); font-size: 13px; font-weight: 400; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+	.sub:first-child { margin-top: 0; }
 	.seg { align-self: start; }
 	.toggles { display: grid; }
 	.toggle { display: flex; align-items: center; gap: 12px; min-height: 48px; border-top: 1px solid var(--line); cursor: pointer; color: var(--ink); }

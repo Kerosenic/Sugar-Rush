@@ -7,8 +7,8 @@
 	import { toast } from '#lib/toast.svelte.ts';
 	import { watchJournal } from '#lib/time/cache.ts';
 	import { outbox } from '#lib/time/outbox.svelte.ts';
-	import { calendarDate, Journal, type JournalMode } from '#lib/time/journal.svelte.ts';
-	import { time, timeline, nextGap, clock, duration, entryColor, skipped, compareTagNames, SKIPPED, type Entry, type Slot } from '#lib/time/client.ts';
+	import { calendarDate, Journal, MAX_RANGE_DAYS, type JournalMode, type JournalSpan } from '#lib/time/journal.svelte.ts';
+	import { time, timeline, shiftDay, nextGap, clock, duration, entryColor, skipped, isStolen, compareTagNames, weekday, SKIPPED, WEEKDAY_NAMES, type Entry, type Slot, type Tag } from '#lib/time/client.ts';
 	import Capture from '#lib/time/Capture.svelte';
 	import Review from '#lib/time/Review.svelte';
 	import Insights from '#lib/time/Insights.svelte';
@@ -84,20 +84,55 @@
 		const url = new URL(page.url.href);
 		if (journal.date) url.searchParams.set('date', journal.date);
 		if (review) url.searchParams.set('view', 'review'); else url.searchParams.delete('view');
-		if (review && journal.week) url.searchParams.set('span', 'week'); else url.searchParams.delete('span');
+		if (review && journal.span !== 'day') url.searchParams.set('span', journal.span); else url.searchParams.delete('span');
+		if (review && journal.span === 'custom') url.searchParams.set('from', journal.from); else url.searchParams.delete('from');
 		if (tagFilter) url.searchParams.set('tag', tagFilter); else url.searchParams.delete('tag');
 		return url;
 	}
 
-	function navigate(date: string, mode = journal.mode, week = journal.week) {
+	const dayCount = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / 86400000) + 1;
+
+	/**
+	 * Selects `date` as the log day (and the last day of the review range). A custom range keeps
+	 * its length when only the day moves (arrows, Today), unless an explicit `from` is given.
+	 */
+	function navigate(date: string, mode = journal.mode, span = journal.span, from?: string) {
 		if (!calendarDate(date) || busy) return;
 		const previousRange = journal.from;
 		const previousDate = journal.date;
+		if (span === 'custom') {
+			// Entering Custom starts from the range on screen (e.g. the last 7 days)
+			const start = journal.span === 'custom' && journal.customFrom ? journal.customFrom : journal.from;
+			from = from ?? shiftDay(date, 1 - dayCount(start, journal.date));
+			if (from > date) from = date;
+			if (dayCount(from, date) > MAX_RANGE_DAYS) from = shiftDay(date, 1 - MAX_RANGE_DAYS);
+			if (journal.span !== 'custom') single = from === date;
+		}
 		journal.select(date);
 		journal.mode = mode;
-		journal.week = week;
+		journal.span = span;
+		journal.customFrom = span === 'custom' ? from! : '';
 		void replaceState(viewUrl(), page.state);
 		if (previousDate !== date || previousRange !== journal.from || !journal.rows) void journal.refresh();
+	}
+
+	const spans: { id: JournalSpan; short: string; long: string }[] = [
+		{ id: 'day', short: 'Day', long: 'Day summary' }, { id: 'week', short: '7 days', long: 'Last 7 days' },
+		{ id: 'month', short: '30 days', long: 'Last 30 days' }, { id: 'custom', short: 'Custom', long: 'Custom' }];
+	// Custom range: one day or an interval; both end on the selected date
+	let single = $state(true);
+	const rangeFormat = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+	function setFrom(value: string) {
+		if (calendarDate(value)) navigate(value > journal.date ? value : journal.date, 'review', 'custom', value);
+	}
+	function setTo(value: string) {
+		if (!calendarDate(value)) return;
+		const from = value < journal.from ? value : dayCount(journal.from, value) > MAX_RANGE_DAYS ? shiftDay(value, 1 - MAX_RANGE_DAYS) : journal.from;
+		navigate(value, 'review', 'custom', from);
+	}
+	function setSingle(value: boolean) {
+		single = value;
+		if (value) navigate(journal.date, 'review', 'custom', journal.date);
 	}
 
 	function show(kind: 'capture' | 'gap' | 'review', slot?: Slot) {
@@ -106,6 +141,23 @@
 		const navigate = page.state.journalDialog ? replaceState : pushState;
 		void navigate(viewUrl(), { ...page.state, journalDialog: descriptor });
 	}
+
+	/** From the review summary: open a day's review, and one of its entries when given */
+	function openDay(date: string, entry?: { id: string; start_min: number }) {
+		if (busy) return;
+		const slot = entry && journal.date === date && journal.from === date ? slots.find(s => s.entry?.id === entry.id) : undefined;
+		if (slot) return show('review', slot);
+		navigate(date, 'review', 'day');
+		window.scrollTo({ top: 0 });
+		// The dialog effect resolves the entry once the day's rows load
+		if (entry) void pushState(viewUrl(), { ...page.state, journalDialog: { kind: 'review', date, start: entry.start_min, id: entry.id } });
+	}
+
+	// Day review progress (skipped stretches need no review)
+	const reviewable = $derived(slots.filter(s => s.entry && !skipped(s.entry)));
+	const reviewedCount = $derived(reviewable.filter(s => s.entry!.reviewed_at).length);
+	const nextUnreviewed = $derived(reviewable.find(s => !s.entry!.reviewed_at));
+	const dayReview = $derived(review && journal.from === journal.date);
 
 	function close() {
 		if (page.state.journalDialog) history.back();
@@ -137,8 +189,8 @@
 	// In-page links (e.g. a tag row in Review) change the query without remounting the page
 	afterNavigate(({ type, to }) => {
 		if (type === 'enter' || !mounted || !to || to.url.pathname !== '/logs') return;
-		journal.mode = to.url.searchParams.get('view') === 'review' ? 'review' : 'capture';
-		journal.week = to.url.searchParams.get('span') === 'week' && journal.mode === 'review';
+		journal.view(to.url);
+		single = journal.from === journal.date;
 		const tag = tagParam(to.url);
 		if (tag !== tagFilter) setTag(tag, false);
 		void replaceState(viewUrl(), page.state);
@@ -148,6 +200,7 @@
 	onMount(() => {
 		mounted = true;
 		journal.start(new URL(page.url.href));
+		single = journal.from === journal.date;
 		setTag(tagParam(new URL(page.url.href)), false);
 		const resume = () => { if (!document.hidden) void journal.reload(); };
 		const offline = () => { journal.offline = true; };
@@ -208,8 +261,9 @@
 		busy = true;
 		if (overlay) finish();
 		try {
-			await action();
-			if (mounted) { toast.show(message, null, 2400); await journal.refresh(); }
+			// An action returning false did nothing: skip the success toast
+			const done = await action();
+			if (mounted) { if (done !== false) toast.show(message, null, 2400); await journal.refresh(); }
 		} catch (e) {
 			if (mounted) {
 				if (e instanceof ApiError && !e.status) journal.offline = true;
@@ -222,13 +276,29 @@
 		if (!canCapture) return;
 		try {
 			outbox.add({ date: journal.date, start_min: slot.start, duration_min: slot.end - slot.start,
-				title, category_id: title === 'Skipped' ? SKIPPED : title === 'Doomscrolling' ? 'stolen' : 'maintenance' });
+				title, category_id: title === 'Skipped' ? SKIPPED : 'maintenance' });
 			finish();
 			toast.show(title === 'Skipped' ? 'Skipped; this stretch is not counted' : 'Gap filled', null, 2400);
 		} catch (e) { toast.show(errorText(e)); }
 	}
 
 	function skip(slot: Slot) { fill(slot, 'Skipped'); }
+
+	/** Weekday (Monday = 0) whose missing sleep times blocked "Fill in sleep"; shows the popup */
+	let noSleepDay = $state<number | null>(null);
+	function fillSleep() {
+		const date = journal.date;
+		const day = weekday(date);
+		if (!journal.config?.settings.sleep?.[day]) { noSleepDay = day; return; }
+		void mutate(async () => {
+			try { await time.sleep(date); }
+			catch (e) {
+				// Settings changed elsewhere since the config loaded
+				if (e instanceof ApiError && e.code === 'NO_SLEEP_SET') { noSleepDay = day; void journal.reload(); return false; }
+				throw e;
+			}
+		}, 'Sleep filled in');
+	}
 
 	function merge(slot: Slot, previous: Entry) {
 		void mutate(() => time.patch(previous, { duration_min: slot.end - previous.start_min }), 'Merged into the previous entry');
@@ -238,6 +308,9 @@
 		finish();
 		toast.show('Timeline updated', null, 2400);
 		void journal.refresh();
+	}
+	function tagCreated(tag: Tag) {
+		if (journal.config && !journal.config.tags.some(t => t.id === tag.id)) journal.config = { ...journal.config, tags: [...journal.config.tags, tag] };
 	}
 </script>
 
@@ -277,18 +350,40 @@
 
 	{#if journal.config && (journal.rows || journal.offline)}
 		{#if review}
-			<div class="range"><div class="seg" role="group" aria-label="Stats range">
-				<button aria-pressed={!journal.week} onclick={() => navigate(journal.date, 'review', false)}>Day summary</button>
-				<button aria-pressed={journal.week} onclick={() => navigate(journal.date, 'review', true)}>Last 7 days</button>
-			</div></div>
-			{#if journal.summary}<Insights stats={journal.summary} categories={journal.config.categories}/>
+			<div class="range">
+				<div class="seg" role="group" aria-label="Stats range">
+					{#each spans as s (s.id)}
+						<button aria-pressed={journal.span === s.id} aria-label={s.long} disabled={busy} onclick={() => navigate(journal.date, 'review', s.id)}>
+							<span class="long">{s.long}</span><span class="short" aria-hidden="true">{s.short}</span>
+						</button>
+					{/each}
+				</div>
+				{#if journal.span === 'custom'}
+					<div class="custom">
+						<div class="seg" role="group" aria-label="Custom range type">
+							<button aria-pressed={single} disabled={busy} onclick={() => setSingle(true)}>Day</button>
+							<button aria-pressed={!single} disabled={busy} onclick={() => setSingle(false)}>Interval</button>
+						</div>
+						{#if single}
+							<label>Day<input type="date" value={journal.date} disabled={busy} onchange={e => navigate(e.currentTarget.value, 'review', 'custom', e.currentTarget.value)}/></label>
+						{:else}
+							<label>From<input type="date" value={journal.from} max={journal.date} disabled={busy} onchange={e => setFrom(e.currentTarget.value)}/></label>
+							<label>To<input type="date" value={journal.date} min={journal.from} disabled={busy} onchange={e => setTo(e.currentTarget.value)}/></label>
+						{/if}
+					</div>
+				{/if}
+				{#if journal.from !== journal.date}
+					<p class="label span-note">{rangeFormat.formatRange(new Date(journal.from), new Date(journal.date))} · {dayCount(journal.from, journal.date)} days</p>
+				{/if}
+			</div>
+			{#if journal.summary}<Insights stats={journal.summary} categories={journal.config.categories} open={openDay}/>
 			{:else}<div class="notice" role="status">{journal.offline ? 'Nothing cached for this range' : 'Loading summary…'}</div>{/if}
 		{:else}
 			<div class="actions">
 				<button class="btn pink sm" title="Log a stretch (shortcut N)" aria-keyshortcuts="N" disabled={!canCapture || !cursor} onclick={() => show('capture', cursor)}>
 					<PixelIcon name="plus" />Log a stretch
 				</button>
-				<button class="btn ghost sm" title="Fill empty slots using the bedtime and wake times from settings" disabled={!canWrite || !cursor} onclick={() => mutate(() => time.sleep(journal.date), 'Sleep filled in')}>Fill in sleep</button>
+				<button class="btn ghost sm" title="Fill empty slots using this weekday's bedtime and wake time from settings" disabled={!canWrite || !cursor} onclick={fillSleep}>Fill in sleep</button>
 				<a class="icon-btn prefs" href="/settings" title="Time settings" aria-label="Time settings">
 					<PixelIcon name="sliders" />
 				</a>
@@ -317,7 +412,7 @@
 						<time>{clock(e.start_min)}<small>{clock(e.start_min + e.duration_min)}</small></time>
 						<i style:background-color={entryColor(e, config.categories)}></i>
 						<span class="event"><strong>{e.title}</strong><small>{cat?.name ?? 'Unknown category'} · {duration(e.duration_min)}</small></span>
-						{#if e.happiness !== null}<span class="pill score">{e.happiness} pts</span>{/if}
+						{#if e.happiness !== null}<span class="pill score" aria-label={'Happiness ' + e.happiness + ' out of 10'}>{e.happiness}/10</span>{/if}
 					</button>
 				{/each}
 			{/each}
@@ -326,9 +421,15 @@
 			{:else if !tagged.length}<p class="label">No entries with this tag yet.</p>{/if}
 			{#if taggedNext && !taggedLoading && !taggedError}<button class="btn ghost sm more" onclick={() => loadTagged(true)}>Load more</button>{/if}
 		</section>
-		{:else}
+		{:else if !review || dayReview}
 		<section class="card timeline" aria-label={review ? 'Entry-by-entry review' : 'Timeline'}>
-			<div class="list-head"><h2 class="h2">{review ? 'Entry-by-entry review' : 'Timeline'}</h2><span class="pill">{journal.rows?.length ?? 0} entries</span>{#if tagOptions.length}{@render tagPicker()}{/if}</div>
+			<div class="list-head"><h2 class="h2">{review ? 'Entry-by-entry review' : 'Timeline'}</h2>
+				{#if review}<span class="pill">{reviewedCount} of {reviewable.length} reviewed</span>
+				{:else}<span class="pill">{journal.rows?.length ?? 0} entries</span>{/if}
+				{#if tagOptions.length}{@render tagPicker()}{/if}</div>
+			{#if review && nextUnreviewed}
+				<button class="btn ghost sm next" onclick={() => show('review', nextUnreviewed)}>Next unreviewed</button>
+			{/if}
 			{#each slots as s (s.entry?.id ?? 'gap-' + s.start)}
 				{#if s.entry && skipped(s.entry)}
 					{#if !review}
@@ -342,9 +443,10 @@
 						{@const cat = journal.config.categories.find(c => c.id === e.category_id)}
 					<button class="slot" disabled={outbox.rows.some(row => row.id === e.id)} onclick={() => show('review', s)}>
 						<time>{clock(s.start)}<small>{clock(s.end)}</small></time>
-							<i class:warning={cat?.id === 'stolen'} style:background-color={entryColor(e, journal.config.categories)}></i>
+							<i class:warning={isStolen(e)} style:background-color={entryColor(e, journal.config.categories)}></i>
 							<span class="event"><strong>{e.title}</strong><small>{cat?.name ?? 'Category pending sync'} · {duration(e.duration_min)}{outbox.rows.some(row => row.id === e.id) ? ' · pending sync' : e.reviewed_at ? ' · reviewed' : ''}</small></span>
-						{#if e.happiness !== null}<span class="pill score">{e.happiness} pts</span>{/if}
+						{#if e.happiness !== null}<span class="pill score" aria-label={'Happiness ' + e.happiness + ' out of 10'}>{e.happiness}/10</span>{/if}
+						{#if review && !e.reviewed_at && !outbox.rows.some(row => row.id === e.id)}<b class="unreviewed" aria-hidden="true" title="Not reviewed yet"></b>{/if}
 					</button>
 				{:else if !review}
 					<button class="slot empty" disabled={!canCapture} onclick={() => show(s.end-s.start <= 30 ? 'gap' : 'capture', s)}>
@@ -354,8 +456,9 @@
 				{/if}
 			{/each}
 			{#if review && !journal.rows?.length}<p class="label">No entries for this day yet.</p>{/if}
-			{#if !review && journal.summary}
-				<div class="totals"><span>Discretionary {duration(journal.summary.buckets.discretionary)} / target 2-5 h</span><span>Stolen {duration(journal.summary.buckets.stolen)}</span></div>
+			{#if !review && journal.summary?.total_min}
+				{@const sum = journal.summary}
+				<div class="totals" aria-label="Time per bucket">{#each sum.buckets.filter((b) => b.minutes) as b (b.id)}<span>{b.name} {duration(b.minutes)}</span>{/each}{#if sum.unbucketed_min}<span>No bucket {duration(sum.unbucketed_min)}</span>{/if}</div>
 			{/if}
 		</section>
 		{/if}
@@ -363,6 +466,15 @@
 		<div class="card pending" role="status">Loading the time log…</div>
 	{/if}
 </div>
+
+{#if noSleepDay !== null}
+	<Sheet title="No sleep times set" close={() => (noSleepDay = null)}>
+		<div class="gap-sheet">
+			<p class="label">Set sleep times for {WEEKDAY_NAMES[noSleepDay]}s in Settings first.</p>
+			<a class="btn sm block" href="/settings" onclick={() => (noSleepDay = null)}>Edit settings</a>
+		</div>
+	</Sheet>
+{/if}
 
 {#if overlay && journal.config}
 	{@const slot = overlay.slot}
@@ -372,7 +484,7 @@
 		{#key overlay}
 			{#if kind === 'capture'}
 				<Capture config={journal.config} date={journal.date} {slot} saved={logged} offline={journal.offline} bind:busy={sheetBusy}
-					skip={(start, end) => skip({ start, end })}/>
+					skip={(start, end) => skip({ start, end })} created={tagCreated}/>
 			{:else if kind === 'review' && slot.entry && skipped(slot.entry)}
 				{@const entry = slot.entry}
 				<div class="gap-sheet">
@@ -383,7 +495,7 @@
 				{@const entry = slot.entry}
 				{#if journal.config.categories.some(c => c.id === entry.category_id)}
 				<Review entry={slot.entry} config={journal.config} done={reviewed} offline={journal.offline} bind:busy={sheetBusy} bind:dirty={sheetDirty}
-					created={tag => { if (journal.config && !journal.config.tags.some(t => t.id === tag.id)) journal.config = { ...journal.config, tags: [...journal.config.tags, tag] }; }}/>
+					created={tagCreated}/>
 				{:else}
 					<p class="notice">This entry's category has not synced yet. <button onclick={() => journal.reload()}>Reload</button></p>
 				{/if}
@@ -392,7 +504,7 @@
 				<div class="gap-sheet">
 					<p class="label">What is happening during this {duration(slot.end - slot.start)}?</p>
 					<div class="gap-actions">
-						{#each ['Commute','Break / Transition','Doomscrolling'] as name}<button class="btn ghost sm" disabled={!canCapture} onclick={() => fill(slot, name)}>{name}</button>{/each}
+						{#each ['Commute','Break / Transition'] as name}<button class="btn ghost sm" disabled={!canCapture} onclick={() => fill(slot, name)}>{name}</button>{/each}
 						{#if previous && !skipped(previous)}<button class="btn ghost sm" disabled={!canWrite} onclick={() => merge(slot, previous)}>Merge into "{previous.title}"</button>{/if}
 						<button class="btn ghost sm" disabled={!canCapture} onclick={() => skip(slot)}>Skip</button>
 					</div>
@@ -412,19 +524,28 @@
 	.gap-sheet { display: grid; gap: 12px; } .gap-sheet p { margin: 0; }
 	.gap-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 	.gap-actions button { max-width: 100%; height: auto; min-height: 44px; overflow-wrap: anywhere; }
-	.range { display: flex; }
+	.range { display: grid; justify-items: start; gap: 8px; }
+	.range .short { display: none; }
+	.custom { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+	.custom label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+	.custom input { min-height: 40px; padding: 4px 8px; font-size: 16px; color: var(--ink); --fill: var(--soft); background: var(--pxr); --px: 1px; --frame: var(--line); border: var(--px) solid transparent; }
+	.custom input:focus-visible { --frame: var(--ink); --fill: var(--card); outline: 1px solid var(--ink); }
+	.span-note { margin: 0; font-variant-numeric: tabular-nums; }
+	@media(max-width: 520px) { .range .long { display: none; } .range .short { display: inline; } }
 	.list-head { padding-bottom: 8px; } .list-head h2 { margin: 0; }
 	.tag-filter { margin-left: auto; min-width: 0; max-width: 45%; min-height: 36px; padding: 4px 8px; font: inherit; font-size: 14px; color: var(--ink); --fill: var(--soft); background: var(--pxr); --px: 1px; --frame: var(--line); border: var(--px) solid transparent; }
 	.clear { flex: none; font-size: 20px; line-height: 1; }
 	.day-head { margin: 12px 2px 4px; font-size: 13px; font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
 	.more { margin-top: 10px; }
-	.slot { width: 100%; display: grid; grid-template-columns: 45px 5px minmax(0,1fr) auto; align-items: center; gap: 12px; padding: 9px 2px; min-height: 56px; text-align: left; border-top: 1px solid var(--line); }
+	.slot { width: 100%; display: grid; grid-template-columns: 45px 5px minmax(0,1fr) auto auto; align-items: center; gap: 12px; padding: 9px 2px; min-height: 56px; text-align: left; border-top: 1px solid var(--line); }
 	.slot i { align-self: stretch; border-radius: 0; }
 	.slot time, .score, .totals { font-variant-numeric: tabular-nums; }
 	.slot time { font-size: 13px; } .event { min-width: 0; overflow-wrap: anywhere; font-size: 15px; }
 	.slot strong { font-weight: 550; } .slot small { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; }
 	.empty .event, .empty b { color: var(--muted); } .empty i { border: 1px dashed var(--faint); }
 	.passed .event { color: var(--faint); } .passed i { border-style: solid; border-color: var(--line); background: repeating-linear-gradient(135deg,transparent 0 3px,var(--hatch) 3px 4px); }
+	.unreviewed { grid-column: 5; width: 8px; height: 8px; background: var(--pink-ink); clip-path: var(--notch1); }
+	.next { width: 100%; justify-content: flex-start; min-height: 44px; margin-bottom: 8px; overflow-wrap: anywhere; text-align: left; }
 	.empty b { width: 30px; text-align: center; font-weight: 400; }
 	.warning { background-image: repeating-linear-gradient(135deg,transparent 0 4px,var(--stripe) 4px 6px); }
 	.totals { border-top: 1px solid var(--line); padding-top: 10px; flex-wrap: wrap; justify-content: space-between; font-size: 12px; color: var(--muted); }

@@ -28,7 +28,13 @@ function copyStyles(to: Document) {
 	for (const sheet of Array.from(document.styleSheets)) {
 		try {
 			const style = to.createElement('style');
-			style.textContent = Array.from(sheet.cssRules, (r) => r.cssText).join('\n');
+			// Relative url()s (the pixel fonts) resolve against the sheet, which the PiP document can't see: make them absolute
+			const base = sheet.href ?? document.baseURI;
+			style.textContent = Array.from(sheet.cssRules, (r) => r.cssText).join('\n')
+				.replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/g, (m, q: string, u: string) => {
+					if (/^(data|blob|https?):|^#/.test(u)) return m;
+					try { return `url(${q}${new URL(u, base).href}${q})`; } catch { return m; }
+				});
 			to.head.append(style);
 		} catch {
 			// Cross-origin sheet: link it instead
@@ -103,10 +109,10 @@ class Pip {
 			ctx.textAlign = 'center';
 			ctx.textBaseline = 'middle';
 			ctx.fillStyle = v('--muted');
-			ctx.font = '500 26px Inter, system-ui, sans-serif';
+			ctx.font = `26px ${v('--font-pixel')}`;
 			ctx.fillText(display.caption, W / 2, 52, W - 60);
 			ctx.fillStyle = v('--ink');
-			ctx.font = '300 112px Inter, system-ui, sans-serif';
+			ctx.font = `104px ${v('--font-pixel')}`;
 			ctx.fillText(display.digits, W / 2, 142, W - 40);
 			const x = 60, y = 218, w = W - 120;
 			ctx.fillStyle = v('--line');

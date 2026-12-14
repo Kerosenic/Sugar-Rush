@@ -1,10 +1,16 @@
 <script lang="ts">
-	// Daily completion heatmap: column count adapts to the container width (fills the row), with month and weekday ticks
+	// Daily completion heatmap: column count adapts to the container width (fills the row), with month and weekday ticks.
+	// Every day (past, today and the rest of this week) is a button: clicking calls the day offline (grey) or back online
 	import { onMount } from 'svelte';
 	import { theme } from '#lib/theme.svelte.ts';
 	import { heatColors, setHeatColor, resetHeatColors, HEAT_LEVELS } from '#lib/heatColors.svelte.ts';
 
-	let { heat, today }: { heat: Record<string, number>; today: string } = $props();
+	let { heat, today, offline = new Set(), ontoggle }: {
+		heat: Record<string, number>;
+		today: string;
+		offline?: ReadonlySet<string>;
+		ontoggle?: (day: string) => void;
+	} = $props();
 
 	const GAP = 4;
 	const LABEL_W = 22;
@@ -70,6 +76,10 @@
 	// Level per day: 0 | 1-2 | 3-5 | 6-8 | 9+
 	const level = (n: number) => (n === 0 ? 0 : n <= 2 ? 1 : n <= 5 ? 2 : n <= 8 ? 3 : 4);
 	const shade = (n: number) => (n < 0 ? 'transparent' : `var(--heat-${level(n)})`);
+	const fmtDay = (d: string) => new Date(d + 'T00:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+	const tip = (c: { d: string; n: number }) =>
+		offline.has(c.d) ? `${fmtDay(c.d)}: offline. Click to bring it back online`
+		: `${fmtDay(c.d)}: ${c.n >= 0 ? `${c.n} done` : 'upcoming'}. Click to call it offline`;
 	const LEGEND = [0, 1, 3, 6, 9];
 	const LEVEL_TEXT = ['0 done', '1-2 done', '3-5 done', '6-8 done', '9+ done'];
 
@@ -86,6 +96,7 @@
 	const pickerValue = (i: number) => custom[i] ?? defaults[i] ?? '#000000';
 	const WD = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
 	const total = $derived(Object.values(heat).reduce((a, b) => a + b, 0));
+	const shownOffline = $derived(grid.flat().filter((c) => offline.has(c.d)).length);
 </script>
 
 <div class="heat" bind:this={box} style={vars}>
@@ -102,14 +113,16 @@
 			{#each grid as col, ci}
 				<div class="col">
 					{#each col as c}
-						<i style="background:{shade(c.n)};height:{cell}px;width:{cell}px" title={c.n >= 0 ? `${c.d}: ${c.n} done` : c.d}></i>
+						<button type="button" class="day" class:future={c.n < 0} class:off={offline.has(c.d)} data-day={c.d}
+							style="background:{offline.has(c.d) ? 'var(--heat-off)' : shade(c.n)};height:{cell}px;width:{cell}px"
+							title={tip(c)} aria-label={tip(c)} aria-pressed={offline.has(c.d)} onclick={() => ontoggle?.(c.d)}></button>
 					{/each}
 				</div>
 			{/each}
 		</div>
 	</div>
 	<div class="foot">
-		<span class="label">Last {weeks} weeks: {total} done</span>
+		<span class="label">Last {weeks} weeks: {total} done{shownOffline ? ` · ${shownOffline} offline` : ''}</span>
 		<span class="spacer"></span>
 		{#if Object.keys(custom).length}
 			<button type="button" class="reset label" onclick={() => resetHeatColors(theme.dark)}>Reset colors</button>
@@ -123,6 +136,7 @@
 				</label>
 			{/each}
 			More</span>
+		<span class="label scale" title="Click a day to call it offline: it is left out of the jar, logs and stats. Click again to bring it back"><i style="background:var(--heat-off)"></i>Offline</span>
 	</div>
 </div>
 
@@ -135,7 +149,11 @@
 	.wday span { font-size: 10px; color: var(--muted); }
 	.cols { display: flex; gap: 4px; flex: 1; min-width: 0; }
 	.col { display: flex; flex-direction: column; gap: 4px; }
-	.col i { border-radius: 0; display: block; }
+	.day { border-radius: 0; display: block; padding: 0; border: 0; cursor: pointer; }
+	.day:hover, .day:focus-visible { outline: 1.5px solid var(--muted); outline-offset: 1px; }
+	/* Days still to come this week: a faint outline so they can be called offline ahead of time */
+	.day.future { box-shadow: inset 0 0 0 1px var(--line); }
+	.heat { --heat-off: color-mix(in srgb, var(--muted) 60%, var(--card)); }
 	.foot { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
 	.scale { display: inline-flex; align-items: center; gap: 3px; }
 	.scale i { width: 10px; height: 10px; border-radius: 0; display: inline-block; }

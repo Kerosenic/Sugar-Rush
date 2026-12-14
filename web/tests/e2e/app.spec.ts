@@ -293,6 +293,73 @@ test('a candy completed elsewhere while the jar is open drops into it', async ({
 	await expect.poll(count, { timeout: 10_000 }).toBe(before + 1);
 });
 
+test('past jars sit left of today, the rainbow jar right of it', async ({ page }) => {
+	await login(page);
+	// A task finished yesterday (a full day back is always yesterday in the business timezone)
+	const ts = new Date(Date.now() - 86_400_000).toISOString();
+	const res = await page.request.post('/api/sync', {
+		data: { since: 0, changes: [{ id: crypto.randomUUID(), updated_at: new Date().toISOString(), fields: { title: uniq('Done yesterday'), status: 'done', completed_at: ts, created_at: ts, pos: 1 } }] }
+	});
+	expect(res.ok()).toBeTruthy();
+	await page.goto('/jar');
+	await expect(page.getByTestId('jar-title')).toHaveText("Today's jar");
+
+	await page.getByTestId('jar-prev').click();
+	await expect(page.getByTestId('jar-title')).toHaveText("Yesterday's jar");
+	const count = async () => Number(/holding (\d+) candies/.exec((await page.locator('figure.jarwrap').getAttribute('aria-label')) ?? '')?.[1]);
+	await expect.poll(count).toBeGreaterThan(0);
+
+	await page.getByTestId('jar-next').click();
+	await expect(page.getByTestId('jar-title')).toHaveText("Today's jar");
+	await page.getByTestId('jar-next').click();
+	await expect(page.getByTestId('jar-title')).toContainText('Rainbow jar');
+	await expect(page.getByTestId('jar-next')).toBeDisabled();
+});
+
+test('clicking a heatmap day calls it offline and clicking again brings it back', async ({ page }) => {
+	await login(page);
+	const t = uniq('Offline day task');
+	await quickAdd(page, t);
+	await (await rowOf(page, t)).getByTestId('check').click();
+	await expect.poll(() => titles(page)).not.toContain(t);
+	await page.goto('/jar');
+	await expect(page.getByTestId('jar-title')).toHaveText("Today's jar");
+	const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Shanghai' });
+	const cell = page.locator(`button.day[data-day="${today}"]`);
+	const todayDone = page.locator('.stats .cell').first().locator('b');
+	await expect(todayDone).not.toHaveText('0');
+	try {
+		await cell.click();
+		await expect(cell).toHaveAttribute('aria-pressed', 'true');
+		await expect(todayDone).toHaveText('0');
+		await expect.poll(async () => (await (await page.request.get('/api/offline-days')).json()).days).toContain(today);
+		await expect.poll(async () => (await (await page.request.get('/api/stats')).json()).today_done).toBe(0);
+		// Offline jars are skipped by default: today's jar is gone, in both directions
+		await expect(page.getByTestId('jar-title')).not.toHaveText("Today's jar");
+		await expect(page.getByTestId('jar-offline')).toHaveCount(0);
+		for (let i = 0; i < 3 && !(await page.getByTestId('jar-next').isDisabled()); i++) {
+			await page.getByTestId('jar-next').click();
+			await expect(page.getByTestId('jar-title')).not.toHaveText("Today's jar");
+		}
+		await expect(page.getByTestId('jar-title')).toContainText('Rainbow jar');
+		await page.getByTestId('jar-prev').click();
+		await expect(page.getByTestId('jar-title')).not.toHaveText("Today's jar");
+		// With Offline jars on, today's slot shows the grey card instead (survives a reload: cached and synced)
+		await page.evaluate(() => localStorage.setItem('candy-show-offline-card', '1'));
+		await page.reload();
+		await expect(page.getByTestId('jar-title')).toHaveText("Today's jar");
+		await expect(page.getByTestId('jar-offline')).toBeVisible();
+	} finally {
+		// Back online (the database is shared by every test)
+		await cell.click();
+	}
+	await expect(cell).toHaveAttribute('aria-pressed', 'false');
+	await expect(page.getByTestId('jar-offline')).toHaveCount(0);
+	await expect(todayDone).not.toHaveText('0');
+	await expect.poll(async () => (await (await page.request.get('/api/offline-days')).json()).days).not.toContain(today);
+	await page.evaluate(() => localStorage.removeItem('candy-show-offline-card'));
+});
+
 test('rainbow jar: remember a task from today, open its memory card, remove and undo', async ({ page }) => {
 	const t = uniq('Proud moment');
 	await quickAdd(page, t);
@@ -386,10 +453,28 @@ test('hidden tasks move into a collapsed section at the bottom', async ({ page }
 	await card.getByRole('button', { name: /Hidden tasks/ }).click();
 	await expect.poll(() => titles(page)).toContain(title);
 
-	// Survives a reload (per-device preference)
+	// Hidden set and the card's open state both survive a reload (per-device preference)
 	await page.reload();
 	await expect(page.getByTestId('hidden-card')).toBeVisible();
+	await expect.poll(() => titles(page)).toContain(title);
+
+	// Collapsing is remembered too
+	await page.getByTestId('hidden-card').getByRole('button', { name: /Hidden tasks/ }).click();
+	await page.reload();
+	await expect(page.getByTestId('hidden-card').getByRole('button', { name: /Hidden tasks/ })).toHaveAttribute('aria-expanded', 'false');
 	await expect.poll(() => titles(page)).not.toContain(title);
+});
+
+test('completed today stays collapsed after a reload', async ({ page }) => {
+	const fold = page.getByTestId('today-done').getByRole('button', { name: /Completed today/ });
+	await page.goto('/');
+	await expect(fold).toHaveAttribute('aria-expanded', 'true');
+	await fold.click();
+	await page.reload();
+	await expect(fold).toHaveAttribute('aria-expanded', 'false');
+	await fold.click();
+	await page.reload();
+	await expect(fold).toHaveAttribute('aria-expanded', 'true');
 });
 
 test('the candy jar timeline toggles subtask visibility', async ({ page }) => {
@@ -655,4 +740,39 @@ test('Completed today starts expanded, subtasks of completed tasks start collaps
 	await expect((await rowOf(page, child)).getByTestId('check')).toHaveAttribute('aria-label', 'Complete');
 	await fold.click();
 	await expect(section.getByText(child, { exact: true })).toHaveCount(0);
+});
+
+test('Settings can hide completed tasks on the To-do page and history on the jar page', async ({ page }) => {
+	const parent = uniq('Hide done parent');
+	const open = uniq('Hide done open');
+	const finished = uniq('Hide done finished');
+	await quickAdd(page, parent);
+	await addSub(page, parent, open);
+	await addSub(page, parent, finished);
+	await (await rowOf(page, finished)).getByTestId('check').click();
+	await expect(page.getByTestId('today-done')).toBeVisible();
+	await expect.poll(() => titles(page)).toContain(finished);
+
+	await page.goto('/settings');
+	await page.getByTestId('completed-toggle').uncheck();
+	await page.getByTestId('history-toggle').uncheck();
+	await page.goto('/');
+	await expect(page.getByTestId('quick-add')).toBeVisible();
+	await expect(page.getByTestId('today-done')).toHaveCount(0);
+	await expect.poll(() => titles(page)).toContain(open);
+	await expect.poll(() => titles(page)).not.toContain(finished);
+	await page.goto('/jar');
+	await expect(page.getByTestId('jar-title')).toBeVisible();
+	await expect(page.getByTestId('jar-timeline')).toHaveCount(0);
+
+	// Both preferences survive a reload and switch back on
+	await page.goto('/settings');
+	await expect(page.getByTestId('completed-toggle')).not.toBeChecked();
+	await page.getByTestId('completed-toggle').check();
+	await page.getByTestId('history-toggle').check();
+	await page.goto('/');
+	await expect(page.getByTestId('today-done')).toBeVisible();
+	await expect.poll(() => titles(page)).toContain(finished);
+	await page.goto('/jar');
+	await expect(page.getByTestId('jar-timeline')).toBeVisible();
 });

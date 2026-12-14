@@ -46,12 +46,19 @@
 		box-sizing: border-box; height: 100vh; padding: 4vmin 6vw; display: flex; flex-direction: column; align-items: center; justify-content: center;
 		gap: 2.5vh; background: var(--bg); color: var(--ink); user-select: none; overflow: hidden;
 	}
-	.caption { display: flex; align-items: center; gap: 6px; max-width: 100%; font-size: clamp(11px, 7vh, 15px); color: var(--muted); }
+	.caption { display: flex; align-items: center; gap: 6px; max-width: 100%; font-family: var(--font-pixel); font-size: clamp(11px, 7vh, 15px); color: var(--muted); letter-spacing: .02em; }
 	.caption i { flex: none; width: 8px; height: 8px; clip-path: var(--notch1); background: var(--accent); }
 	.caption span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-	.digits { font-size: min(24vw, 30vh); font-weight: 300; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; line-height: 1; }
-	.bar { width: 100%; max-width: 420px; height: 4px; border-radius: 0; background: var(--line); overflow: hidden; }
-	.bar span { display: block; height: 100%; background: var(--accent); transition: width .3s linear; }
+	.digits { font-family: var(--font-pixel); font-size: min(22vw, 30vh); font-weight: 400; font-variant-numeric: tabular-nums; letter-spacing: 0; line-height: 1; }
+	/* Pixel-block progress bar, like the dial ring: square cells with 2px gaps */
+	.bar {
+		--cell: 6px; --gap: 2px;
+		width: 100%; max-width: 420px; height: var(--cell); position: relative;
+		-webkit-mask: repeating-linear-gradient(90deg, #000 0 var(--cell), transparent var(--cell) calc(var(--cell) + var(--gap)));
+		mask: repeating-linear-gradient(90deg, #000 0 var(--cell), transparent var(--cell) calc(var(--cell) + var(--gap)));
+		background: var(--line);
+	}
+	.bar span { display: block; height: 100%; background: var(--accent); transition: width .3s steps(4, end); }
 	.note { font-size: clamp(10px, 6vh, 13px); color: var(--muted); font-variant-numeric: tabular-nums; text-align: center; }
 	.controls { display: flex; align-items: center; gap: 6vw; margin-top: 1vh; }
 	button {

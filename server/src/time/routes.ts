@@ -6,10 +6,12 @@ import { tx } from '../db.ts';
 import { badRequest, conflict, notFound } from '../lib/errors.ts';
 import { nowISO, today } from '../lib/time.ts';
 import { TZ_APP } from '../config.ts';
-import { day, entryFields, id, parse, prefsSchema, tagSchema } from './model.ts';
+import { bucketSchema, day, entryFields, id, parse, prefsSchema, tagSchema } from './model.ts';
 import { categoryInput, createCategory, listCategories, removeCategory, updateCategory } from './categories.ts';
-import { applySleep, asTag, createEntries, entries, entriesByTag, one, settings, splitEntry, tags, tagUsage, writeEntry } from './entries.ts';
+import { applySleep, asTag, createEntries, entries, entriesByTag, one, saveSettings, settings, splitEntry, tags, tagUsage, writeEntry } from './entries.ts';
 import { summarize } from './stats.ts';
+import { offlineSet } from '../offline.ts';
+import { createBucket, listBuckets, removeBucket, updateBucket } from './buckets.ts';
 
 async function body(c: Context) {
 	return c.req.json().catch(() => { throw badRequest('Request body must be JSON'); });
@@ -25,10 +27,10 @@ function range(c: Context) {
 
 export function timeRoutes(db: DatabaseSync) {
 	const r = new Hono();
-	r.get('/config', (c) => c.json({ today: today(), time_zone: TZ_APP, categories: listCategories(db), settings: settings(db), tags: tags(db), tag_usage: tagUsage(db) }));
+	r.get('/config', (c) => c.json({ today: today(), time_zone: TZ_APP, categories: listCategories(db), buckets: listBuckets(db), settings: settings(db), tags: tags(db), tag_usage: tagUsage(db) }));
 	r.put('/settings', async (c) => {
 		const p = parse(prefsSchema, await body(c));
-		db.prepare('UPDATE time_settings SET unit_min=?,sleep_start=?,sleep_end=? WHERE id=1').run(p.unit_min,p.sleep_start,p.sleep_end);
+		saveSettings(db, p);
 		return c.json(p);
 	});
 	r.post('/categories', async (c) => {
@@ -40,6 +42,19 @@ export function timeRoutes(db: DatabaseSync) {
 		return c.json(tx(db, () => updateCategory(db, c.req.param('id'), input)));
 	});
 	r.delete('/categories/:id', (c) => c.json({ category: tx(db, () => removeCategory(db, c.req.param('id'))) }));
+	const bucketInput = bucketSchema.pick({ name: true, color: true });
+	r.post('/buckets', async (c) => {
+		const { name, color } = parse(bucketInput, await body(c));
+		return c.json(tx(db, () => createBucket(db, name, color)), 201);
+	});
+	r.put('/buckets/:id', async (c) => {
+		const { name, color } = parse(bucketInput, await body(c));
+		return c.json(tx(db, () => updateBucket(db, c.req.param('id'), name, color)));
+	});
+	r.delete('/buckets/:id', (c) => {
+		tx(db, () => removeBucket(db, c.req.param('id')));
+		return c.body(null, 204);
+	});
 	r.post('/tags', async (c) => {
 		// `kind` is ignored: clients from before the tag merge may still send it from an offline queue
 		const t = parse(tagSchema.omit({ id:true, archived:true }).extend({ create_only: z.boolean().optional(), kind: z.unknown().optional() }), await body(c));
@@ -105,7 +120,9 @@ export function timeRoutes(db: DatabaseSync) {
 	r.post('/sleep/apply', (c) => c.json(tx(db, () => applySleep(db,parse(day,c.req.query('date'))))));
 	r.get('/stats', (c) => {
 		const { from,to,days } = range(c);
-		return c.json(summarize(entries(db,from,to),tags(db),days,listCategories(db)));
+		// Offline days (switched off in the candy jar) are left out of review totals and insights
+		const off = offlineSet(db);
+		return c.json(summarize(entries(db,from,to).filter((e) => !off.has(e.date)),tags(db),{ from,to,days,off },listCategories(db),listBuckets(db)));
 	});
 	return r;
 }

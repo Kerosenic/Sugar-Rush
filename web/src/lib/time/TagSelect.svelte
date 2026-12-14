@@ -2,7 +2,7 @@
 	import PixelIcon from '#lib/PixelIcon.svelte';
 	import { errorText } from '#lib/api.ts';
 	import { compareTagNames, matchesTag, time, type Tag, type TagUsage } from './client.ts';
-	let {tags,usage,selected,change,created,offline=false,busy=$bindable(false)}: {tags:Tag[]; usage?:TagUsage; selected:string[]; change:(ids:string[])=>void; created:(t:Tag)=>void; offline?:boolean; busy?:boolean}=$props();
+	let {tags,usage,selected,change,created,offline=false,busy=$bindable(false),label='Tags'}: {tags:Tag[]; usage?:TagUsage; selected:string[]; change:(ids:string[])=>void; created:(t:Tag)=>void; offline?:boolean; busy?:boolean; label?:string}=$props();
 	let name=$state(''), error=$state('');
 	const query=$derived(name.trim().toLowerCase());
 	const sorted=$derived([...tags].sort((a,b) => (usage?.[b.id] ?? 0) - (usage?.[a.id] ?? 0) || compareTagNames(a,b)));
@@ -21,7 +21,7 @@
 		} catch(e) { error=errorText(e); } finally { busy=false; }
 	}
 </script>
-<fieldset><legend>Tags</legend>
+<fieldset><legend>{label}</legend>
 	<div class="tags">{#each choices as t (t.id)}<button type="button" aria-pressed={selected.includes(t.id)} onclick={() => { toggle(t.id); name = error = ''; }}>{t.name}</button>{/each}</div>
 	<form onsubmit={(e)=>{e.preventDefault();void add();}}><input type="search" aria-label="Search or add tag" placeholder="Search or add tag" maxlength="80" bind:value={name}/><button class="add tap" aria-label="Add tag" title="Add tag" disabled={!query || busy || (offline && !available.some(tag => tag.name.toLowerCase() === query))}>
 		<PixelIcon name="plus" size={18} />

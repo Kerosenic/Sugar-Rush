@@ -5,11 +5,13 @@
 import { ApiError, errorText, type Status, type Task } from '#lib/api.ts';
 import { journalTime } from '#lib/focus/client.ts';
 import { store } from '#lib/store.svelte.ts';
-import { DEFAULT_GAME_SETTINGS, game, type GameEventInput, type GameSettings, type GameSnapshot, type LedgerEvent } from './client.ts';
+import { offlineDays } from '#lib/offline-days.svelte.ts';
+import { dayOf } from '#lib/stats.ts';
+import { DEFAULT_GAME_SETTINGS, game, type GameEventInput, type GameSettings, type GameSnapshot, type LedgerEvent, type ResetTarget } from './client.ts';
 
 interface Pending { event: GameEventInput; /** Epoch ms the server accepted it (kept until a later snapshot includes it) */ sent_at?: number; error?: string }
 /** A task's state before its first local change since the last snapshot */
-interface Baseline { status: Status; points: number | null }
+interface Baseline { status: Status; points: number | null; deleted?: boolean }
 interface Cached { snap: GameSnapshot | null; base: Record<string, Baseline> }
 
 const K_SNAP = 'candy-game';
@@ -37,6 +39,10 @@ function readOutbox(): Pending[] {
 	return Array.isArray(v) ? (v as Pending[]) : [];
 }
 const retryable = (err: unknown) => !(err instanceof ApiError) || !err.status || err.status === 401 || err.status === 408 || err.status === 429 || err.status >= 500;
+
+/** A task earns while it is done and not deleted (mirrors the server) */
+const counts = (t: { status: Status; deleted_at?: string | null; deleted?: boolean }) => t.status === 'done' && !t.deleted_at && !t.deleted;
+const baseline = (t: Task): Baseline => ({ status: t.status, points: t.points ?? null, deleted: !!t.deleted_at });
 
 /** What a completed task is worth under the given settings (mirrors the server's taskValueMilli) */
 export function taskValueMilli(t: Pick<Task, 'parent_id' | 'tier' | 'points'>, s: GameSettings): number {
@@ -72,13 +78,15 @@ class GameStore {
 		for (const [id, b] of Object.entries(this.base)) {
 			const t = store.tasks[id];
 			if (!t) continue;
+			// Done on an offline day: the server holds the points until the day is back online
+			if (counts(t) && t.completed_at && t.completed_at >= '2000-01-01' && offlineDays.has(dayOf(t.completed_at))) continue;
 			const award = awards[id];
-			if (t.status !== 'done') {
+			if (!counts(t)) {
 				if (award !== undefined) sum -= award;
 			} else if (!s.enabled) {
 				continue;
 			} else if (award === undefined) {
-				if (b.status !== 'done') sum += taskValueMilli(t, s);
+				if (!counts(b)) sum += taskValueMilli(t, s);
 			} else if (t.parent_id === null && (t.points ?? null) !== b.points && t.points != null) {
 				// A cleared override goes back to the value earned at completion, which only the server knows: shown after the next snapshot
 				sum += taskValueMilli(t, s) - award;
@@ -119,7 +127,7 @@ class GameStore {
 		if (id in this.base) return;
 		const t = store.tasks[id];
 		if (!t) return;
-		this.base = { ...this.base, [id]: { status: t.status, points: t.points ?? null } };
+		this.base = { ...this.base, [id]: baseline(t) };
 		this.persist();
 	}
 
@@ -173,7 +181,7 @@ class GameStore {
 				for (const id of Object.keys(this.base)) {
 					if (queued.has(id)) continue;
 					const t = store.tasks[id];
-					settled[id] = t ? { status: t.status, points: t.points ?? null } : this.base[id];
+					settled[id] = t ? baseline(t) : this.base[id];
 				}
 				const snap = await game.get();
 				this.snap = snap;
@@ -288,6 +296,21 @@ class GameStore {
 	discardFailed() {
 		this.outbox = readOutbox().filter((p) => !p.error);
 		this.saveOutbox();
+	}
+
+	/**
+	 * Reset the points balance or the bought free time to 0 (online only). Queued purchases and uses are sent first,
+	 * so they land before the reset. Returns an error message, or '' on success
+	 */
+	async resetBalance(target: ResetTarget): Promise<string> {
+		if (typeof navigator !== 'undefined' && !navigator.onLine) return 'Resetting needs a connection';
+		await this.flush();
+		try {
+			await game.reset(target);
+		} catch (err) { return errorText(err); }
+		await this.refresh();
+		void this.loadEvents(20);
+		return '';
 	}
 
 	async loadEvents(limit = 20) {

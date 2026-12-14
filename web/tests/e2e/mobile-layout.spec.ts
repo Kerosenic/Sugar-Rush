@@ -71,7 +71,7 @@ test('times, long tags and event names in the time form fit a phone width', asyn
 	const tag = await page.request.post('/api/time/tags', { data: { name: longName, description: '' } });
 	expect(tag.ok()).toBe(true);
 	const entries = await page.request.post('/api/time/entries', { data: [
-		{ date, start_min: 0, duration_min: 20, title: longName, category_id: 'growth' }
+		{ date, start_min: 0, duration_min: 20, title: longName, category_id: 'untiered' }
 	] });
 	expect(entries.ok()).toBe(true);
 	await page.goto('/logs?date=' + date);

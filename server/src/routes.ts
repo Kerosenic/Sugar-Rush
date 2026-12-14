@@ -7,13 +7,15 @@ import { z } from 'zod';
 import { tx } from './db.ts';
 import { computeStats } from './stats.ts';
 import { exportTime, restoreTime, timeBackup } from './time/backup.ts';
-import { exportFocus, focusBackup, restoreFocus } from './focus/model.ts';
+import { detachTierSessions, exportFocus, focusBackup, restoreFocus } from './focus/model.ts';
+import { detachTierCategory } from './time/categories.ts';
 import { exportGame, gameBackup, pruneTierPoints, restoreGame } from './game/model.ts';
 import { favoritesBackup, listFavorites, restoreFavorites } from './favorites.ts';
+import { listOffline, offlineBackup, restoreOffline } from './offline.ts';
 import { badRequest, notFound } from './lib/errors.ts';
 import { nowISO } from './lib/time.ts';
 import { STATUS, applyChange, changeSchema, changesSince, fieldsSchema, getTask, idSchema, nextPos, parseTitle, subtreeIds, toTask, type TaskRow } from './tasks.ts';
-import { createFlag, createTier, flagInput, hasTier, listTaxonomy, removeFlag, removeTier, restoreTaxonomy, taxonomyBackup, tierInput, updateFlag, updateTier } from './taxonomy.ts';
+import { createFlag, createTier, flagInput, hasTier, listTaxonomy, listTiers, removeFlag, removeTier, restoreTaxonomy, taxonomyBackup, tierInput, updateFlag, updateTier } from './taxonomy.ts';
 
 async function json(c: Context): Promise<Record<string, any>> {
 	const b = await c.req.json().catch(() => ({}));
@@ -118,7 +120,13 @@ export function routes(db: DatabaseSync) {
 		const input = parse(tierInput, await json(c));
 		return c.json(tx(db, () => updateTier(db, c.req.param('id'), input)));
 	});
-	r.delete('/taxonomy/tiers/:id', (c) => c.json(tx(db, () => removeTier(db, c.req.param('id')))));
+	r.delete('/taxonomy/tiers/:id', (c) => c.json(tx(db, () => {
+		const tier = listTiers(db).find((t) => String(t.id) === c.req.param('id'));
+		const result = removeTier(db, c.req.param('id'));
+		// Journal entries and timer sessions under it keep their time, detached from the reusable tier id
+		if (tier) { detachTierCategory(db, tier); detachTierSessions(db, tier); }
+		return result;
+	})));
 	r.post('/taxonomy/flags', async (c) => {
 		const input = parse(flagInput, await json(c));
 		return c.json(tx(db, () => createFlag(db, input)), 201);
@@ -136,17 +144,18 @@ export function routes(db: DatabaseSync) {
 	r.get('/export', (c) => {
 		const rows = db.prepare('SELECT * FROM task ORDER BY created_at').all() as unknown as TaskRow[];
 		c.header('Content-Disposition', 'attachment; filename="sugar-rush-backup.json"');
-		return c.json({ version: 3, exported_at: nowISO(), tasks: rows.map(toTask), time: exportTime(db), taxonomy: listTaxonomy(db), focus: exportFocus(db), game: exportGame(db), favorites: listFavorites(db) });
+		return c.json({ version: 3, exported_at: nowISO(), tasks: rows.map(toTask), time: exportTime(db), taxonomy: listTaxonomy(db), focus: exportFocus(db), game: exportGame(db), favorites: listFavorites(db), offline_days: listOffline(db) });
 	});
 
 	// -- Restore: dry_run=1 previews only; otherwise replaces the whole database and assigns each task a new rev
 	r.post('/import', async (c) => {
 		const tasks = z.array(z.object({ id: idSchema, updated_at: z.string().max(40), fields: z.undefined().optional() }).passthrough()).max(20000);
 		const b = parse(z.discriminatedUnion('version', [
-			// `focus`, `game` and `favorites` are optional: older backups without them keep the current focus data, points ledger and rainbow jar
-			z.object({ version: z.literal(1), tasks, focus: focusBackup.optional(), game: gameBackup.optional(), favorites: favoritesBackup.optional() }),
-			z.object({ version: z.literal(2), tasks, time: timeBackup, focus: focusBackup.optional(), game: gameBackup.optional(), favorites: favoritesBackup.optional() }),
-			z.object({ version: z.literal(3), tasks, time: timeBackup, taxonomy: taxonomyBackup, focus: focusBackup.optional(), game: gameBackup.optional(), favorites: favoritesBackup.optional() })
+			// `focus`, `game`, `favorites` and `offline_days` are optional: older backups without them keep the current focus data,
+			// points ledger, rainbow jar and offline days
+			z.object({ version: z.literal(1), tasks, focus: focusBackup.optional(), game: gameBackup.optional(), favorites: favoritesBackup.optional(), offline_days: offlineBackup.optional() }),
+			z.object({ version: z.literal(2), tasks, time: timeBackup, focus: focusBackup.optional(), game: gameBackup.optional(), favorites: favoritesBackup.optional(), offline_days: offlineBackup.optional() }),
+			z.object({ version: z.literal(3), tasks, time: timeBackup, taxonomy: taxonomyBackup, focus: focusBackup.optional(), game: gameBackup.optional(), favorites: favoritesBackup.optional(), offline_days: offlineBackup.optional() })
 		]), await json(c));
 		const items = b.tasks.map((t) => {
 			const { id, updated_at, rev: _r, fa: _f, ...rest } = t as Record<string, any>;
@@ -164,16 +173,18 @@ export function routes(db: DatabaseSync) {
 				if (ids.has(it.id) || !applyChange(db, it, { game: false })) throw badRequest('Backup contains duplicate tasks');
 				ids.add(it.id);
 			}
-			if (b.version !== 1) restoreTime(db, b.time);
+			// Tiers first: journal entries may use tier categories, and the focus break tier must exist
 			if (b.version === 3) {
 				restoreTaxonomy(db, b.taxonomy);
 				// Without a game block the current tier values stay, but only for tiers that still exist
 				pruneTierPoints(db);
 			}
+			if (b.version !== 1) restoreTime(db, b.time);
 			if (b.focus) restoreFocus(db, b.focus);
 			if (b.game) restoreGame(db, b.game);
 			// Without a favorites block the current rainbow jar is kept, minus candies whose task is no longer a completed main task
 			restoreFavorites(db, b.favorites);
+			restoreOffline(db, b.offline_days);
 			if (dry) db.exec('ROLLBACK TO preview; RELEASE preview');
 		});
 		if (dry) return c.json({ dry_run:true, current, incoming:items.length, time_entries:b.version === 1 ? null : b.time.entries.length, ...(b.focus ? { focus_sessions: b.focus.sessions.length } : {}), ...(b.game ? { game_events: b.game.events.length } : {}) });

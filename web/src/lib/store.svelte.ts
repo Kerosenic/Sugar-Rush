@@ -148,7 +148,7 @@ class Store {
 	add(
 		title: string,
 		parentId: string | null = null,
-		opts: { after?: string | null; tier?: number | null; id?: string; source?: string; sourceRef?: string } = {}
+		opts: { after?: string | null; tier?: number | null; flag?: string | null; id?: string; source?: string; sourceRef?: string } = {}
 	): string | null {
 		let t = title.trim();
 		if (!t) return null;
@@ -169,8 +169,9 @@ class Store {
 		const ts = nowISO();
 		const source = opts.source ?? 'manual';
 		const source_ref = opts.sourceRef ?? null;
-		const fields: Fields = { parent_id: parentId, pos, title: t, status: 'todo', tier, flag: null, created_at: ts };
-		this.tasks[id] = { id, parent_id: parentId, pos, title: t, status: 'todo', tier, flag: null, note: null, source, source_ref, created_at: ts, updated_at: ts, completed_at: null, deleted_at: null, points: null, rev: 0 };
+		const flag = opts.flag != null && taxonomy.flag(opts.flag) ? opts.flag : null;
+		const fields: Fields = { parent_id: parentId, pos, title: t, status: 'todo', tier, flag, created_at: ts };
+		this.tasks[id] = { id, parent_id: parentId, pos, title: t, status: 'todo', tier, flag, note: null, source, source_ref, created_at: ts, updated_at: ts, completed_at: null, deleted_at: null, points: null, rev: 0 };
 		this.queue.push({ id, updated_at: ts, fields: { ...fields, source, ...(source_ref ? { source_ref } : {}) } });
 		this.flush();
 		return id;
