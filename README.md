@@ -59,17 +59,19 @@ Copy [`.env.example`](.env.example) to `.env` to change the port or the timezone
 
 You need [Node.js 24 or newer](https://nodejs.org). pnpm is set up for you if it's missing. Get the code with `git clone https://github.com/Kerosenic/Sugar-Rush.git`, or download the ZIP from GitHub (**Code → Download ZIP**) and unzip it somewhere permanent, because the shortcut runs Sugar Rush from that folder.
 
-**Windows**: double-click **`Install-Windows.cmd`** in the Sugar Rush folder. It installs the dependencies, builds the app, starts Sugar Rush in the background on `http://localhost:3080` (local only), and sets it to start by itself when you sign in. The **Sugar Rush** shortcut on your desktop and in the Start menu starts the server if needed (restarting it when the code was updated since it started) and opens that address. Set `PORT` before installing to use a different port.
+**Windows**: double-click **`Install-Windows.cmd`** in the Sugar Rush folder. It installs the dependencies, builds the app, starts Sugar Rush in the background on `http://localhost:3080` (local only), and sets it to start by itself when you sign in. The **Sugar Rush** shortcut on your desktop and in the Start menu starts the server if needed and opens that address.
 
-**macOS / Linux**: in a terminal, from the Sugar Rush folder, run:
+**macOS**: double-click **`Install-macOS.command`** in the Sugar Rush folder. It does the same as the Windows installer: it builds the app, starts Sugar Rush in the background on `http://127.0.0.1:3080` (local only), and sets it to start by itself when you log in. It puts a **Sugar Rush** app in your Applications folder (`~/Applications`) with a shortcut on your desktop; drag it into the Dock if you like. If you downloaded the ZIP and macOS says the installer can't be opened, right-click it and choose **Open** (on macOS 15 or later: **System Settings → Privacy & Security → Open Anyway**). If the Sugar Rush folder is in Desktop, Documents or Downloads, macOS asks once whether Sugar Rush may access it: choose *Allow*. You can also run `bash scripts/install.sh` in a terminal.
+
+**Linux**: in a terminal, from the Sugar Rush folder, run:
 
 ```bash
 bash scripts/install.sh
 ```
 
-On macOS this puts a **Sugar Rush** app on your desktop, which you can drag into Applications or the Dock. On Linux it adds Sugar Rush to your app menu and desktop. If your desktop asks, choose *Allow Launching*.
+This adds Sugar Rush to your app menu and desktop. If your desktop asks, choose *Allow Launching*. Opening it starts Sugar Rush in the background on `http://127.0.0.1:3000` (local only) and opens it in your default browser.
 
-On macOS and Linux, opening the shortcut starts Sugar Rush in the background on `http://127.0.0.1:3000` (local only) and opens it in your default browser. Sugar Rush picks up your computer's timezone; set `TZ_APP` to override it.
+On every system the shortcut restarts the server when the code was updated since it started. Sugar Rush picks up your computer's timezone; set `TZ_APP` to override it. Set `PORT` before installing to use a different port.
 
 | | Data and server log |
 |---|---|
@@ -78,8 +80,8 @@ On macOS and Linux, opening the shortcut starts Sugar Rush in the background on 
 | Linux | `~/.local/share/sugar-rush` |
 
 - **Update**: `git pull` (or download the new ZIP into the same folder), then run the installer again. Your data is kept.
-- **Uninstall**: delete the shortcut(s) and the Sugar Rush folder. On Windows, also delete **Sugar Rush Server** from the Startup folder (`Win+R`, `shell:startup`). Delete the data folder above as well if you want to remove your tasks.
-- **Stop the server**: it keeps running after you close the browser tab, so the next launch is instant. On Windows it starts again when you sign in. End the `node` process in Task Manager / Activity Monitor, or restart your computer.
+- **Uninstall**: delete the shortcut(s) and the Sugar Rush folder. On Windows, also delete **Sugar Rush Server** from the Startup folder (`Win+R`, `shell:startup`). On macOS, also delete `~/Applications/Sugar Rush.app` and `~/Library/LaunchAgents/app.sugar-rush.server.plist`. Delete the data folder above as well if you want to remove your tasks.
+- **Stop the server**: it keeps running after you close the browser tab, so the next launch is instant. On Windows and macOS it starts again when you sign in. End the `node` process in Task Manager / Activity Monitor, or restart your computer.
 
 Using Docker instead? Open `http://127.0.0.1:3000` in Chrome or Edge and choose **Install Sugar Rush** from the address bar or menu to get a desktop shortcut.
 
